@@ -1,0 +1,24 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    # H2 内存库，进程退出即清空；换 MySQL 时改 url/driver 并引入 mysql-connector-j
+    url: jdbc:h2:mem:lottery;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+lottery:
+  # 抽奖号码上限：001 ~ 999
+  max-number: 999
+  # 开发期模拟登录开关：true 时 code 可传任意值，直接用 mockOpenid
+  dev-mock-login: true
+
+logging:
+  level:
+    com.example.lottery: debug
