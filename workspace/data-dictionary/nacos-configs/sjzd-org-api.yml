@@ -1,0 +1,67 @@
+# ========================================
+# Nacos 配置 ID: sjzd-org-api.yml
+# Nacos 分组: DEFAULT_GROUP
+# Nacos 命名空间: public
+# 配置格式: YAML
+# ========================================
+
+server:
+  port: 8080
+
+spring:
+  application:
+    name: sjzd-org-api
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+        group: DEFAULT_GROUP
+        username: nacos
+        password: nacos
+    sentinel:
+      transport:
+        dashboard: 127.0.0.1:8858
+        port: 8719
+      datasource:
+        flow:
+          nacos:
+            server-addr: 127.0.0.1:8848
+            data-id: ${spring.application.name}-sentinel-flow-rules
+            group-id: DEFAULT_GROUP
+            rule-type: flow
+
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    druid:
+      driver-class-name: com.mysql.cj.jdbc.Driver
+      url: jdbc:mysql://127.0.0.1:3306/sjzd?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      username: root
+      password: root
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+
+  redis:
+    host: 127.0.0.1
+    port: 6379
+    database: 0
+    password:
+    timeout: 3000
+
+mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+logging:
+  level:
+    com.sjzd.business: DEBUG
+    com.baomidou.mybatisplus: DEBUG

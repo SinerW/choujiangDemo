@@ -1,0 +1,27 @@
+# ========================================
+# Nacos 配置 ID: sjzd-org-api-sentinel-flow-rules
+# Nacos 分组: DEFAULT_GROUP
+# Nacos 命名空间: public
+# 配置格式: JSON
+# ========================================
+
+[
+  {
+    "resource": "/user/login",
+    "limitApp": "default",
+    "grade": 1,
+    "count": 10,
+    "strategy": 0,
+    "controlBehavior": 0,
+    "clusterMode": false
+  },
+  {
+    "resource": "/user/info/*",
+    "limitApp": "default",
+    "grade": 1,
+    "count": 50,
+    "strategy": 0,
+    "controlBehavior": 0,
+    "clusterMode": false
+  }
+]

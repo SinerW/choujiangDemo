@@ -1,0 +1,44 @@
+# ========================================
+# Nacos 配置 ID: dictionary-gateway.yml
+# Nacos 分组: DEFAULT_GROUP
+# Nacos 命名空间: public
+# 配置格式: YAML
+# ========================================
+
+server:
+  port: 9090
+
+spring:
+  application:
+    name: dictionary-gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+        group: DEFAULT_GROUP
+        username: nacos
+        password: nacos
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      routes:
+        - id: sjzd-org-api
+          uri: lb://sjzd-org-api
+          predicates:
+            - Path=/api-business/**
+          filters:
+            - StripPrefix=2
+
+  redis:
+    host: 127.0.0.1
+    port: 6379
+    database: 0
+    password:
+    timeout: 3000
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG

@@ -1,0 +1,87 @@
+server:
+  port: 9090
+
+spring:
+  application:
+    name: dictionary-gateway
+  cloud:
+    # Nacos 注册中心
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848
+        namespace: public
+        group: DEFAULT_GROUP
+        username: nacos
+        password: nacos
+    # Gateway 配置
+    gateway:
+      discovery:
+        locator:
+          enabled: true  # 开启服务注册发现
+          lower-case-service-id: true  # 服务名小写
+      routes:
+        # 业务服务路由
+        - id: sjzd-org-api
+          uri: lb://sjzd-org-api  # lb:// 表示从注册中心负载均衡
+          predicates:
+            - Path=/api-business/**
+          filters:
+            - StripPrefix=1  # 去掉前缀 /api-business，转发到 /user/login
+
+        # 示例：可以添加更多路由
+        # - id: user-service
+        #   uri: lb://user-service
+        #   predicates:
+        #     - Path=/api-user/**
+
+      # 全局 CORS 配置
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
+
+  # Redis 配置（限流/缓存）
+  redis:
+    host: 127.0.0.1
+    port: 6379
+    database: 0
+    password:
+    timeout: 3000
+    lettuce:
+      pool:
+        max-active: 8
+        max-idle: 8
+        min-idle: 0
+        max-wait: -1ms
+
+# JWT 配置
+jwt:
+  secret: Bbek6Qo2M!cpclGH  # JWT 密钥（生产环境请使用更复杂的密钥）
+
+# 日志配置
+logging:
+  level:
+    root: INFO
+    com.sjzd.gateway: DEBUG
+    org.springframework.cloud.gateway: DEBUG
+  pattern:
+    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n'
+
+# 监控端点
+management:
+  endpoints:
+    web:
+      exposure:
+        include: '*'
+  endpoint:
+    health:
+      show-details: always
