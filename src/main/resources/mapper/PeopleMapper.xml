@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lottery.mapper.PeopleMapper">
+
+    <!-- people 表列名为 PascalCase，与驼峰属性不一致，必须用 resultMap 显式映射 -->
+    <resultMap id="BaseResultMap" type="People">
+        <id column="Id" property="id"/>
+        <result column="PeopleCode" property="peopleCode"/>
+        <result column="PeopleName" property="peopleName"/>
+        <result column="PeopleType" property="peopleType"/>
+        <result column="PeopleCom" property="peopleCom"/>
+        <result column="PeopleOpenId" property="peopleOpenId"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        Id, PeopleCode, PeopleName, PeopleType, PeopleCom, PeopleOpenId
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO people (PeopleCode, PeopleName, PeopleType, PeopleCom, PeopleOpenId)
+        VALUES (#{peopleCode}, #{peopleName}, #{peopleType}, #{peopleCom}, #{peopleOpenId})
+    </insert>
+
+    <update id="updateById">
+        UPDATE people
+        <set>
+            <if test="peopleCode != null">PeopleCode = #{peopleCode},</if>
+            <if test="peopleName != null">PeopleName = #{peopleName},</if>
+            <if test="peopleType != null">PeopleType = #{peopleType},</if>
+            <if test="peopleCom != null">PeopleCom = #{peopleCom},</if>
+            <if test="peopleOpenId != null">PeopleOpenId = #{peopleOpenId},</if>
+        </set>
+        WHERE Id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM people WHERE Id = #{id}
+    </delete>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM people WHERE Id = #{id}
+    </select>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM people ORDER BY Id DESC
+    </select>
+
+    <select id="selectByType" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM people WHERE PeopleType = #{peopleType} ORDER BY Id DESC
+    </select>
+
+    <select id="selectByCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM people WHERE PeopleCode = #{peopleCode}
+    </select>
+
+    <select id="selectByOpenId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM people WHERE PeopleOpenId = #{peopleOpenId}
+    </select>
+
+    <select id="countByCode" resultType="int">
+        SELECT COUNT(1) FROM people WHERE PeopleCode = #{peopleCode}
+    </select>
+</mapper>

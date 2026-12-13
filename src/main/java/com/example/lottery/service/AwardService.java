@@ -2,9 +2,9 @@ package com.example.lottery.service;
 
 import com.example.lottery.common.Message;
 import com.example.lottery.common.MessageType;
+import com.example.lottery.mapper.AwardMapper;
 import com.example.lottery.model.Award;
 import com.example.lottery.model.RoundState;
-import com.example.lottery.repository.AwardRepository;
 import com.example.lottery.websocket.WebSocketSessionRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 public class AwardService {
 
-    private final AwardRepository awardRepository;
+    private final AwardMapper awardMapper;
     private final WebSocketSessionRegistry sessionRegistry;
 
     @Value("${lottery.max-number:999}")
@@ -44,16 +44,17 @@ public class AwardService {
 
     public Award create(Award award) {
         award.setStatus("IDLE");
-        return awardRepository.save(award);
+        awardMapper.insert(award);   // 主键已回填到 award.id
+        return award;
     }
 
     public List<Award> list() {
-        return awardRepository.findAll();
+        return awardMapper.selectAll();
     }
 
     public void delete(Long id) {
         roundStates.remove(id);
-        awardRepository.deleteById(id);
+        awardMapper.deleteById(id);
     }
 
     // ---------- 开启一轮 ----------
@@ -63,8 +64,10 @@ public class AwardService {
      * 调用后新连上的用户不参与本轮（下一轮再分配），符合"每个奖项开始前分配"的业务。
      */
     public RoundState startRound(Long awardId) {
-        Award award = awardRepository.findById(awardId)
-                .orElseThrow(() -> new IllegalArgumentException("奖项不存在: " + awardId));
+        Award award = awardMapper.selectById(awardId);
+        if (award == null) {
+            throw new IllegalArgumentException("奖项不存在: " + awardId);
+        }
 
         Set<String> openids = sessionRegistry.onlineOpenids();
         if (openids.isEmpty()) {
@@ -80,7 +83,7 @@ public class AwardService {
         state.getRemainingNumbers().addAll(state.getUserNumber().values());
         roundStates.put(awardId, state);
         award.setStatus("DRAWING");
-        awardRepository.save(award);
+        awardMapper.updateById(award);
 
         // 先广播开启事件，再逐人推送自己的号码
         Map<String, Object> startData = new HashMap<>();
@@ -106,10 +109,11 @@ public class AwardService {
 
     /** 标记奖项已抽完 */
     public void markFinished(Long awardId) {
-        awardRepository.findById(awardId).ifPresent(a -> {
-            a.setStatus("FINISHED");
-            awardRepository.save(a);
-        });
+        Award award = awardMapper.selectById(awardId);
+        if (award != null) {
+            award.setStatus("FINISHED");
+            awardMapper.updateById(award);
+        }
     }
 
     /** 号码格式化：1 -> "001" */

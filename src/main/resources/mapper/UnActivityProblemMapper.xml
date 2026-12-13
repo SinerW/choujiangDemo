@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lottery.mapper.UnActivityProblemMapper">
+
+    <!-- un_activity_problem 表列名为 PascalCase，与驼峰属性不一致，必须用 resultMap 显式映射 -->
+    <resultMap id="BaseResultMap" type="UnActivityProblem">
+        <id column="Id" property="id"/>
+        <result column="ProblemCode" property="problemCode"/>
+        <result column="ProblemSignCode" property="problemSignCode"/>
+        <result column="ActivityCode" property="activityCode"/>
+        <result column="ProblemName" property="problemName"/>
+        <result column="ProblemNum" property="problemNum"/>
+        <result column="ProblemNo" property="problemNo"/>
+        <result column="IsRadio" property="isRadio"/>
+        <result column="Enable" property="enable"/>
+        <result column="AddTime" property="addTime"/>
+        <result column="UpdateTime" property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        Id, ProblemCode, ProblemSignCode, ActivityCode, ProblemName, ProblemNum, ProblemNo, IsRadio, Enable, AddTime, UpdateTime
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO un_activity_problem
+            (ProblemCode, ProblemSignCode, ActivityCode, ProblemName, ProblemNum, ProblemNo, IsRadio, Enable, AddTime, UpdateTime)
+        VALUES
+            (#{problemCode}, #{problemSignCode}, #{activityCode}, #{problemName}, #{problemNum}, #{problemNo}, #{isRadio}, #{enable}, #{addTime}, #{updateTime})
+    </insert>
+
+    <!-- 部分更新：AddTime 是创建时间，不允许通过更新接口改动 -->
+    <update id="updateById">
+        UPDATE un_activity_problem
+        <set>
+            <if test="problemCode != null">ProblemCode = #{problemCode},</if>
+            <if test="problemSignCode != null">ProblemSignCode = #{problemSignCode},</if>
+            <if test="problemName != null">ProblemName = #{problemName},</if>
+            <if test="problemNum != null">ProblemNum = #{problemNum},</if>
+            <if test="problemNo != null">ProblemNo = #{problemNo},</if>
+            <if test="isRadio != null">IsRadio = #{isRadio},</if>
+            <if test="enable != null">Enable = #{enable},</if>
+            <if test="updateTime != null">UpdateTime = #{updateTime},</if>
+        </set>
+        WHERE Id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM un_activity_problem WHERE Id = #{id}
+    </delete>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_activity_problem WHERE Id = #{id}
+    </select>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_activity_problem ORDER BY Id DESC
+    </select>
+
+    <!-- 题目顺序是业务语义：按活动查题时按 ProblemNo 升序，同序号按 Id 兜底 -->
+    <select id="selectByActivityCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_activity_problem
+        WHERE ActivityCode = #{activityCode} ORDER BY ProblemNo ASC, Id ASC
+    </select>
+
+    <select id="selectByEnable" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_activity_problem
+        WHERE Enable = #{enable} ORDER BY Id DESC
+    </select>
+
+    <select id="selectByCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_activity_problem WHERE ProblemCode = #{problemCode}
+    </select>
+
+    <select id="countByCode" resultType="int">
+        SELECT COUNT(1) FROM un_activity_problem WHERE ProblemCode = #{problemCode}
+    </select>
+</mapper>

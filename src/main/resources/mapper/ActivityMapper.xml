@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lottery.mapper.ActivityMapper">
+
+    <!-- activity 表列名为 PascalCase，与驼峰属性不一致，必须用 resultMap 显式映射 -->
+    <resultMap id="BaseResultMap" type="Activity">
+        <id column="Id" property="id"/>
+        <result column="ActivityCode" property="activityCode"/>
+        <result column="ActivityName" property="activityName"/>
+        <result column="BeginTime" property="beginTime"/>
+        <result column="EndTime" property="endTime"/>
+        <result column="Enable" property="enable"/>
+        <result column="ActivityType" property="activityType"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        Id, ActivityCode, ActivityName, BeginTime, EndTime, Enable, ActivityType
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO activity (ActivityCode, ActivityName, BeginTime, EndTime, Enable, ActivityType)
+        VALUES (#{activityCode}, #{activityName}, #{beginTime}, #{endTime}, #{enable}, #{activityType})
+    </insert>
+
+    <!-- 部分更新：仅覆盖非空字段；BeginTime/EndTime 是业务时间窗口，允许修改 -->
+    <update id="updateById">
+        UPDATE activity
+        <set>
+            <if test="activityCode != null">ActivityCode = #{activityCode},</if>
+            <if test="activityName != null">ActivityName = #{activityName},</if>
+            <if test="beginTime != null">BeginTime = #{beginTime},</if>
+            <if test="endTime != null">EndTime = #{endTime},</if>
+            <if test="enable != null">Enable = #{enable},</if>
+            <if test="activityType != null">ActivityType = #{activityType},</if>
+        </set>
+        WHERE Id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM activity WHERE Id = #{id}
+    </delete>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM activity WHERE Id = #{id}
+    </select>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM activity ORDER BY Id DESC
+    </select>
+
+    <select id="selectByEnable" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM activity WHERE Enable = #{enable} ORDER BY Id DESC
+    </select>
+
+    <select id="selectByCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM activity WHERE ActivityCode = #{activityCode}
+    </select>
+
+    <select id="countByCode" resultType="int">
+        SELECT COUNT(1) FROM activity WHERE ActivityCode = #{activityCode}
+    </select>
+</mapper>

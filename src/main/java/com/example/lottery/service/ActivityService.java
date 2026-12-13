@@ -1,0 +1,119 @@
+package com.example.lottery.service;
+
+import com.example.lottery.common.CodeGenerator;
+import com.example.lottery.mapper.ActivityMapper;
+import com.example.lottery.model.Activity;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.util.List;
+
+/**
+ * 活动服务：CRUD + 按 code/enable 查询。
+ * 业务异常抛 IllegalArgumentException/IllegalStateException，由 controller 统一转 ApiResult.fail。
+ * 与 Prize 的差异：本表无 AddTime/UpdateTime 列，BeginTime/EndTime 是业务时间窗口，
+ * 允许客户端传入和修改，由本层校验 begin <= end。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ActivityService {
+
+    /** 自动生成活动编码的前缀 */
+    private static final String CODE_PREFIX = "ACT";
+
+    private final ActivityMapper activityMapper;
+
+    // ---------- CRUD ----------
+
+    /** 新增：编码未传则自动生成（ACT 前缀），未传启用状态默认启用 */
+    public Activity create(Activity activity) {
+        if (!StringUtils.hasText(activity.getActivityCode())) {
+            activity.setActivityCode(CodeGenerator.generate(CODE_PREFIX));
+        }
+        if (activityMapper.countByCode(activity.getActivityCode()) > 0) {
+            throw new IllegalStateException("活动编码已存在: " + activity.getActivityCode());
+        }
+        if (activity.getEnable() == null) {
+            activity.setEnable(Boolean.TRUE);   // 新活动默认启用，避免 bit 列存 NULL 三态
+        }
+        validateTimeWindow(activity.getBeginTime(), activity.getEndTime());
+        activityMapper.insert(activity);   // 主键已回填到 activity.id
+        log.info("[活动] 新增 {} 编码={}", activity.getActivityName(), activity.getActivityCode());
+        return activity;
+    }
+
+    /** 更新：按 id 查出后逐字段覆盖，客户端未传的字段不会被清空；合并后校验时间窗口 */
+    public Activity update(Long id, Activity patch) {
+        Activity activity = getById(id);
+        if (patch.getActivityCode() != null) {
+            Activity other = activityMapper.selectByCode(patch.getActivityCode());
+            if (other != null && !other.getId().equals(id)) {
+                throw new IllegalStateException("活动编码已存在: " + patch.getActivityCode());
+            }
+            activity.setActivityCode(patch.getActivityCode());
+        }
+        if (patch.getActivityName() != null) {
+            activity.setActivityName(patch.getActivityName());
+        }
+        if (patch.getBeginTime() != null) {
+            activity.setBeginTime(patch.getBeginTime());
+        }
+        if (patch.getEndTime() != null) {
+            activity.setEndTime(patch.getEndTime());
+        }
+        if (patch.getEnable() != null) {
+            activity.setEnable(patch.getEnable());
+        }
+        if (patch.getActivityType() != null) {
+            activity.setActivityType(patch.getActivityType());
+        }
+        validateTimeWindow(activity.getBeginTime(), activity.getEndTime());
+        activityMapper.updateById(activity);
+        return activity;
+    }
+
+    /** 删除 */
+    public void delete(Long id) {
+        getById(id);
+        activityMapper.deleteById(id);
+        log.info("[活动] 删除 id={}", id);
+    }
+
+    /** 按 id 查详情，不存在则抛业务异常 */
+    public Activity getById(Long id) {
+        Activity activity = activityMapper.selectById(id);
+        if (activity == null) {
+            throw new IllegalArgumentException("活动不存在: " + id);
+        }
+        return activity;
+    }
+
+    /** 全量列表 */
+    public List<Activity> listAll() {
+        return activityMapper.selectAll();
+    }
+
+    /** 按启用状态查：true 启用 / false 禁用 */
+    public List<Activity> listByEnable(Boolean enable) {
+        return activityMapper.selectByEnable(enable);
+    }
+
+    /** 按活动编码查 */
+    public Activity getByCode(String code) {
+        Activity activity = activityMapper.selectByCode(code);
+        if (activity == null) {
+            throw new IllegalArgumentException("活动不存在，编码: " + code);
+        }
+        return activity;
+    }
+
+    /** 时间窗口校验：两个字段都有值时，开始时间不得晚于结束时间 */
+    private void validateTimeWindow(java.time.LocalDateTime beginTime, java.time.LocalDateTime endTime) {
+        if (beginTime != null && endTime != null && beginTime.isAfter(endTime)) {
+            throw new IllegalArgumentException("活动开始时间不能晚于结束时间");
+        }
+    }
+}

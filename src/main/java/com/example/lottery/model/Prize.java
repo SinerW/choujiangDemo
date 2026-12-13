@@ -1,0 +1,36 @@
+package com.example.lottery.model;
+
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * 奖品实体（纯 POJO，映射见 resources/mapper/PrizeMapper.xml，表 prize）。
+ * 奖项（Award）抽中后对应发放的实物即本表记录，PrizeCode 与 Award 模块解耦、独立编码。
+ */
+@Data
+@NoArgsConstructor
+public class Prize {
+
+    /** 主键，列 Id */
+    private Long id;
+
+    /** 奖品编码，列 PrizeCode（有 idx_1 索引；新建未传时后端自动生成，前缀 PZ） */
+    private String prizeCode;
+
+    /** 奖品名称，列 PrizeName */
+    private String prizeName;
+
+    /** 奖品数量，列 PrizeNum */
+    private Integer prizeNum;
+
+    /** 是否启用：true 启用 / false 禁用，列 Enable（bit(1)，MyBatis 自动映射 Boolean） */
+    private Boolean enable;
+
+    /** 创建时间，列 AddTime（由 Service 在新增时写入，业务层不暴露修改入口） */
+    private LocalDateTime addTime;
+
+    /** 最近修改时间，列 UpdateTime（由 Service 在新增/更新时刷新） */
+    private LocalDateTime updateTime;
+}

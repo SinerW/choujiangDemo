@@ -3,15 +3,34 @@ server:
 
 spring:
   datasource:
-    # H2 内存库，进程退出即清空；换 MySQL 时改 url/driver 并引入 mysql-connector-j
-    url: jdbc:h2:mem:lottery;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
-  jpa:
-    hibernate:
-      ddl-auto: update
-    open-in-view: false
+    # MySQL + Druid 连接池（People 等业务表所在库）
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    #公司数据库
+    #url: jdbc:mysql://192.168.2.101:3306/lottery?useUnicode=true&useJDBCCompliantTimezoneShift=true&useLegacyDatetimeCode=false&serverTimezone=Asia/Shanghai&allowMultiQueries=true
+    #username: root
+    #password: 'nGitTVS&$^5ckiCV_kaVni&Z'
+    #本地数据库
+    url: jdbc:mysql://localhost:3306/lottery?useUnicode=true&useJDBCCompliantTimezoneShift=true&useLegacyDatetimeCode=false&serverTimezone=Asia/Shanghai&allowMultiQueries=true
+    username: root
+    password: 'root'
+    druid:
+      initial-size: 5          # 启动时预建 5 条连接，避免首次请求建连抖动
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000          # 获取连接最长等待 60s
+      validation-query: SELECT 1
+      test-while-idle: true    # 空闲校验，防止 MySQL 8 小时空闲断连
+      test-on-borrow: false
+      test-on-return: false
+mybatis:
+  # Mapper XML 位置
+  mapper-locations: classpath*:mapper/*.xml
+  # 实体别名包：XML 的 resultMap type 可直接写短类名（People/Award）
+  type-aliases-package: com.example.lottery.model
+  configuration:
+    # snake_case 列名 -> 驼峰属性；People 的 PascalCase 列仍靠 XML resultMap 精确映射
+    map-underscore-to-camel-case: true
 
 lottery:
   # 抽奖号码上限：001 ~ 999
