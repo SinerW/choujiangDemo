@@ -26,8 +26,9 @@ public interface UnActivityPeopleMapper {
     /** 全量列表 */
     List<UnActivityPeople> selectAll();
 
-    /** 按活动编码查参与人列表（关联表最常用查询） */
-    List<UnActivityPeople> selectByActivityCode(@Param("activityCode") String activityCode);
+    /** 按活动编码查参与人列表（关联表最常用查询）；sign 可选过滤签到状态，null 查全部 */
+    List<UnActivityPeople> selectByActivityCode(@Param("activityCode") String activityCode,
+                                                @Param("sign") Boolean sign);
 
     /** 按员工编码查参与的活动列表 */
     List<UnActivityPeople> selectByPeopleCode(@Param("peopleCode") String peopleCode);
@@ -41,4 +42,8 @@ public interface UnActivityPeopleMapper {
     /** 活动编码+员工编码组合计数（>0 即已关联，用于新增防重） */
     int countByActivityAndPeople(@Param("activityCode") String activityCode,
                                  @Param("peopleCode") String peopleCode);
+
+    /** 活动编码+员工编码定位单条关联（扫码签到凭 token 反查身份用），无关联返回 null */
+    UnActivityPeople selectByActivityAndPeople(@Param("activityCode") String activityCode,
+                                               @Param("peopleCode") String peopleCode);
 }

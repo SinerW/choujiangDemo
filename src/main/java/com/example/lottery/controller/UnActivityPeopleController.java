@@ -2,16 +2,21 @@ package com.example.lottery.controller;
 
 import com.example.lottery.common.ApiResult;
 import com.example.lottery.model.UnActivityPeople;
+import com.example.lottery.service.SignTokenService;
 import com.example.lottery.service.UnActivityPeopleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * 活动人员关联 REST 接口（un_activity_people 表 CRUD + 签到）。
  * 安全约定：统一用 POST（参数不进 URL、PUT/DELETE 不经过网关/安全设备拦截），
- * 动作靠路径后缀区分：/list /activity/{code} /people/{code} /un/{unCode} /{id} /{id}/update /{id}/sign /{id}/delete。
+ * 动作靠路径后缀区分：/list /activity/{code} /people/{code} /un/{unCode} /{id} /{id}/update /{id}/sign /{id}/delete
+ *                   /sign/qrcode（生成签到 token） /sign/byToken（扫码核销签到）。
  * 鉴权约定同 PrizeController：管理端暂不校验（内网/开发期假定可信）。
  */
 @RestController
@@ -20,6 +25,7 @@ import java.util.List;
 public class UnActivityPeopleController {
 
     private final UnActivityPeopleService unActivityPeopleService;
+    private final SignTokenService signTokenService;
 
     /** 新增关联（启用状态不传默认启用，签到状态不传默认未签到） */
     @PostMapping
@@ -55,10 +61,21 @@ public class UnActivityPeopleController {
         return ApiResult.ok(list);
     }
 
-    /** 按活动编码查参与人列表（关联表最常用查询） */
+    /** 按活动编码查参与人列表（关联表最常用查询）；sign 可选：true 已签到 / false 未签到，不传查全部 */
     @PostMapping("/activity/{code}")
-    public ApiResult<List<UnActivityPeople>> byActivity(@PathVariable String code) {
-        return ApiResult.ok(unActivityPeopleService.listByActivity(code));
+    public ApiResult<List<UnActivityPeople>> byActivity(@PathVariable String code,
+                                                        @RequestParam(required = false) String sign) {
+        Boolean signFilter = null;
+        if (sign != null) {
+            if ("true".equalsIgnoreCase(sign)) {
+                signFilter = Boolean.TRUE;
+            } else if ("false".equalsIgnoreCase(sign)) {
+                signFilter = Boolean.FALSE;
+            } else {
+                return ApiResult.fail("sign 参数需为 true/false");
+            }
+        }
+        return ApiResult.ok(unActivityPeopleService.listByActivity(code, signFilter));
     }
 
     /** 按员工编码查参与的活动列表 */
@@ -110,6 +127,52 @@ public class UnActivityPeopleController {
             unActivityPeopleService.delete(id);
             return ApiResult.ok();
         } catch (IllegalArgumentException e) {
+            return ApiResult.fail(e.getMessage());
+        }
+    }
+
+    // ---------- 扫码签到 ----------
+
+    /**
+     * 生成签到 token（前端拿 token 自行渲染二维码，后端不产图；一人一码，重复生成旧码作废）。
+     * token 3 分钟有效，过期/已核销需重新生成。
+     */
+    @PostMapping("/sign/qrcode")
+    public ApiResult<Map<String, Object>> signQrcode(@RequestBody UnActivityPeople req) {
+        if (req.getActivityCode() == null || req.getActivityCode().isEmpty()) {
+            return ApiResult.fail("活动编码不能为空");
+        }
+        if (req.getPeopleCode() == null || req.getPeopleCode().isEmpty()) {
+            return ApiResult.fail("员工编码不能为空");
+        }
+        try {
+            // 先确认关联存在，避免签出一张注定核销不了的码
+            unActivityPeopleService.getByActivityAndPeople(req.getActivityCode(), req.getPeopleCode());
+        } catch (IllegalArgumentException e) {
+            return ApiResult.fail(e.getMessage());
+        }
+        String token = signTokenService.issue(req.getActivityCode(), req.getPeopleCode());
+        Map<String, Object> data = new HashMap<>();
+        data.put("token", token);
+        data.put("expireSeconds", SignTokenService.getExpireSeconds());
+        return ApiResult.ok(data);
+    }
+
+    /** 扫码签到：凭 token 完成签到（token 一次性，核销后即焚；无效/过期统一提示重新生成） */
+    @PostMapping("/sign/byToken")
+    public ApiResult<UnActivityPeople> signByToken(@RequestBody Map<String, String> req) {
+        String token = (req == null) ? null : req.get("token");
+        if (token == null || token.isEmpty()) {
+            return ApiResult.fail("token 不能为空");
+        }
+        Optional<SignTokenService.SignTokenPayload> payload = signTokenService.consume(token);
+        if (!payload.isPresent()) {
+            return ApiResult.fail("签到码无效或已过期，请重新生成");
+        }
+        try {
+            return ApiResult.ok(unActivityPeopleService.signByToken(
+                    payload.get().getActivityCode(), payload.get().getPeopleCode()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResult.fail(e.getMessage());
         }
     }

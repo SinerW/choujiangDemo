@@ -93,9 +93,9 @@ public class UnActivityPeopleService {
         return unActivityPeopleMapper.selectAll();
     }
 
-    /** 按活动编码查参与人列表 */
-    public List<UnActivityPeople> listByActivity(String activityCode) {
-        return unActivityPeopleMapper.selectByActivityCode(activityCode);
+    /** 按活动编码查参与人列表；sign 可选：true 已签到 / false 未签到 / null 全部 */
+    public List<UnActivityPeople> listByActivity(String activityCode, Boolean sign) {
+        return unActivityPeopleMapper.selectByActivityCode(activityCode, sign);
     }
 
     /** 按员工编码查参与的活动列表 */
@@ -113,6 +113,15 @@ public class UnActivityPeopleService {
         return unActivityPeopleMapper.selectByUnCode(unCode);
     }
 
+    /** 按活动+人员查关联（扫码签到凭 token 反查身份用），不存在抛业务异常 */
+    public UnActivityPeople getByActivityAndPeople(String activityCode, String peopleCode) {
+        UnActivityPeople record = unActivityPeopleMapper.selectByActivityAndPeople(activityCode, peopleCode);
+        if (record == null) {
+            throw new IllegalArgumentException("该人员不在活动中: " + activityCode + " / " + peopleCode);
+        }
+        return record;
+    }
+
     // ---------- 业务动作 ----------
 
     /** 签到：把 Sign 置为 true，重复签到抛业务异常 */
@@ -125,6 +134,13 @@ public class UnActivityPeopleService {
         unActivityPeopleMapper.updateById(record);
         log.info("[活动人员] 签到 id={} activity={} people={}",
                 id, record.getActivityCode(), record.getPeopleCode());
+        return record;
+    }
+
+    /** 扫码签到：按活动+人员定位关联后复用 sign（重复签到抛"已签到"；token 过期校验在 SignTokenService 层） */
+    public UnActivityPeople signByToken(String activityCode, String peopleCode) {
+        UnActivityPeople record = sign(getByActivityAndPeople(activityCode, peopleCode).getId());
+        log.info("[活动人员] 扫码签到 activity={} people={}", activityCode, peopleCode);
         return record;
     }
 }

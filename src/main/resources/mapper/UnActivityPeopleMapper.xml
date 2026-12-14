@@ -48,7 +48,9 @@
 
     <select id="selectByActivityCode" resultMap="BaseResultMap">
         SELECT <include refid="Base_Column_List"/> FROM un_activity_people
-        WHERE ActivityCode = #{activityCode} ORDER BY Id DESC
+        WHERE ActivityCode = #{activityCode}
+        <if test="sign != null">AND Sign = #{sign}</if>
+        ORDER BY Id DESC
     </select>
 
     <select id="selectByPeopleCode" resultMap="BaseResultMap">
@@ -69,5 +71,12 @@
     <select id="countByActivityAndPeople" resultType="int">
         SELECT COUNT(1) FROM un_activity_people
         WHERE ActivityCode = #{activityCode} AND PeopleCode = #{peopleCode}
+    </select>
+
+    <!-- 组合键已被 create 防重约束为最多一条，LIMIT 1 兜底脏数据时不炸 selectOne -->
+    <select id="selectByActivityAndPeople" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_activity_people
+        WHERE ActivityCode = #{activityCode} AND PeopleCode = #{peopleCode}
+        LIMIT 1
     </select>
 </mapper>
