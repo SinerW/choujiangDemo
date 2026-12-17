@@ -98,6 +98,19 @@ public class PeopleService {
         return people;
     }
 
+    /** 绑定微信 openId：按编码定位人员后写入 PeopleOpenId（幂等，重复绑同值无影响）；该 openId 已绑到其他人员时拒绝，防止登录态反查串号 */
+    public People bindOpenId(String peopleCode, String openId) {
+        People people = getByCode(peopleCode);
+        People bound = peopleMapper.selectByOpenId(openId);
+        if (bound != null && !bound.getId().equals(people.getId())) {
+            throw new IllegalStateException("该微信已绑定其他人员: " + bound.getPeopleCode());
+        }
+        people.setPeopleOpenId(openId);
+        peopleMapper.updateById(people);
+        log.info("[人员] 绑定 openId people={} openId={}", peopleCode, openId);
+        return people;
+    }
+
     /** 按 openId 查（抽奖场景：登录态换人员信息） */
     public People getByOpenId(String openId) {
         People people = peopleMapper.selectByOpenId(openId);

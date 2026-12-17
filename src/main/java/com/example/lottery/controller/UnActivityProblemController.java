@@ -21,7 +21,7 @@ public class UnActivityProblemController {
 
     private final UnActivityProblemService unActivityProblemService;
 
-    /** 新增问卷问题（编码不传自动生成，题型不传默认单选，启用状态不传默认启用） */
+    /** 新增问卷问题（编码不传自动生成，启用状态不传默认启用） */
     @PostMapping
     public ApiResult<UnActivityProblem> create(@RequestBody UnActivityProblem unActivityProblem) {
         if (unActivityProblem.getProblemName() == null || unActivityProblem.getProblemName().isEmpty()) {
@@ -29,6 +29,9 @@ public class UnActivityProblemController {
         }
         if (unActivityProblem.getProblemNo() != null && unActivityProblem.getProblemNo() < 0) {
             return ApiResult.fail("问题顺序不能为负数");
+        }
+        if (unActivityProblem.getProblemNum() != null && unActivityProblem.getProblemNum() < 0) {
+            return ApiResult.fail("问题答案数量不能为负数");
         }
         try {
             return ApiResult.ok(unActivityProblemService.create(unActivityProblem));
@@ -87,6 +90,9 @@ public class UnActivityProblemController {
         if (patch.getProblemNo() != null && patch.getProblemNo() < 0) {
             return ApiResult.fail("问题顺序不能为负数");
         }
+        if (patch.getProblemNum() != null && patch.getProblemNum() < 0) {
+            return ApiResult.fail("问题答案数量不能为负数");
+        }
         try {
             return ApiResult.ok(unActivityProblemService.update(id, patch));
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -104,4 +110,5 @@ public class UnActivityProblemController {
             return ApiResult.fail(e.getMessage());
         }
     }
+
 }

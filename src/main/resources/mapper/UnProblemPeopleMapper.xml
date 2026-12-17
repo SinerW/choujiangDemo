@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lottery.mapper.UnProblemPeopleMapper">
+
+    <!-- un_problem_people 表列名为 PascalCase，与驼峰属性不一致，必须用 resultMap 显式映射 -->
+    <resultMap id="BaseResultMap" type="UnProblemPeople">
+        <id column="Id" property="id"/>
+        <result column="ProblemCode" property="problemCode"/>
+        <result column="ProblemAnswer" property="problemAnswer"/>
+        <result column="AnswerPeople" property="answerPeople"/>
+        <result column="Enable" property="enable"/>
+        <result column="AddTime" property="addTime"/>
+        <result column="UpdateTime" property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        Id, ProblemCode, ProblemAnswer, AnswerPeople, Enable, AddTime, UpdateTime
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO un_problem_people (ProblemCode, ProblemAnswer, AnswerPeople, Enable, AddTime, UpdateTime)
+        VALUES (#{problemCode}, #{problemAnswer}, #{answerPeople}, #{enable}, #{addTime}, #{updateTime})
+    </insert>
+
+    <!-- 部分更新：关联键 ProblemCode/AnswerPeople 换绑走"删除+重新提交"，AddTime 是创建时间不允许改 -->
+    <update id="updateById">
+        UPDATE un_problem_people
+        <set>
+            <if test="problemAnswer != null">ProblemAnswer = #{problemAnswer},</if>
+            <if test="enable != null">Enable = #{enable},</if>
+            <if test="updateTime != null">UpdateTime = #{updateTime},</if>
+        </set>
+        WHERE Id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM un_problem_people WHERE Id = #{id}
+    </delete>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_problem_people WHERE Id = #{id}
+    </select>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_problem_people ORDER BY Id DESC
+    </select>
+
+    <select id="selectByProblemCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_problem_people
+        WHERE ProblemCode = #{problemCode} ORDER BY Id DESC
+    </select>
+
+    <select id="selectByAnswerPeople" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_problem_people
+        WHERE AnswerPeople = #{answerPeople} ORDER BY Id DESC
+    </select>
+
+    <select id="selectByEnable" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_problem_people
+        WHERE Enable = #{enable} ORDER BY Id DESC
+    </select>
+
+    <!-- 组合键已被 create 防重约束为最多一条，LIMIT 1 兜底脏数据时不炸 selectOne -->
+    <select id="selectByProblemCodeAndPeople" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_problem_people
+        WHERE ProblemCode = #{problemCode} AND AnswerPeople = #{answerPeople}
+        LIMIT 1
+    </select>
+
+    <select id="countByProblemCodeAndPeople" resultType="int">
+        SELECT COUNT(1) FROM un_problem_people
+        WHERE ProblemCode = #{problemCode} AND AnswerPeople = #{answerPeople}
+    </select>
+</mapper>

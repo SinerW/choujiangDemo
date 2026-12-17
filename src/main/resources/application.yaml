@@ -35,9 +35,17 @@ mybatis:
 lottery:
   # 抽奖号码上限：001 ~ 999
   max-number: 999
-  # 开发期模拟登录开关：true 时 code 可传任意值，直接用 mockOpenid
-  dev-mock-login: true
 
 logging:
   level:
     com.example.lottery: debug
+
+#微信配置信息
+mini:
+  appid: wx94a72fef75929bd8
+  appSecret: b8d3810f47dee2c06172ed57eab3671c
+
+wx:
+  openId: https://api.weixin.qq.com/sns/jscode2session?appid=APPID&secret=SECRET&js_code=JSCODE&grant_type=authorization_code
+  accessToken: https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=APPID&secret=APPSECRET
+  unlimited: https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=ACCESSTOKEN

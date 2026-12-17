@@ -12,15 +12,16 @@
         <result column="EndTime" property="endTime"/>
         <result column="Enable" property="enable"/>
         <result column="ActivityType" property="activityType"/>
+        <result column="Auto" property="auto"/>
     </resultMap>
 
     <sql id="Base_Column_List">
-        Id, ActivityCode, ActivityName, BeginTime, EndTime, Enable, ActivityType
+        Id, ActivityCode, ActivityName, BeginTime, EndTime, Enable, ActivityType, Auto
     </sql>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO activity (ActivityCode, ActivityName, BeginTime, EndTime, Enable, ActivityType)
-        VALUES (#{activityCode}, #{activityName}, #{beginTime}, #{endTime}, #{enable}, #{activityType})
+        INSERT INTO activity (ActivityCode, ActivityName, BeginTime, EndTime, Enable, ActivityType, Auto)
+        VALUES (#{activityCode}, #{activityName}, #{beginTime}, #{endTime}, #{enable}, #{activityType}, #{auto})
     </insert>
 
     <!-- 部分更新：仅覆盖非空字段；BeginTime/EndTime 是业务时间窗口，允许修改 -->
@@ -33,6 +34,7 @@
             <if test="endTime != null">EndTime = #{endTime},</if>
             <if test="enable != null">Enable = #{enable},</if>
             <if test="activityType != null">ActivityType = #{activityType},</if>
+            <if test="auto != null">Auto = #{auto},</if>
         </set>
         WHERE Id = #{id}
     </update>

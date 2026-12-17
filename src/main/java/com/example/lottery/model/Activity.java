@@ -40,4 +40,8 @@ public class Activity {
 
     /** 活动类型 0：普通活动；1：问卷活动；2：抽奖活动，列 ActivityType（可空，见 TYPE_ 常量） */
     private Integer activityType;
+
+    /** 开奖方式：true 自动 / false 手动，列 Auto（bit(1)，MyBatis 自动映射 Boolean；新增不传默认手动） */
+    private Boolean auto;
+
 }

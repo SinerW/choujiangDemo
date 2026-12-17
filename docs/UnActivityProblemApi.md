@@ -32,9 +32,8 @@
 | `problemSignCode` | string | 问题标识码，统计用（**新增不传时后端自动生成**，前缀 `UNS`；同码允许多条，不做唯一校验） |
 | `activityCode` | string | 活动编码（新增必填，关联 activity.ActivityCode，限问卷类活动） |
 | `problemName` | string | 问题名称（题干，**新增必填**） |
-| `problemNum` | string | 问题答案/选项配置内容（长文本，可空；语义以业务为准） |
+| `problemNum` | number | 问题答案数量（可空，不能为负；**int 数字类型**，不是字符串） |
 | `problemNo` | number | 问题顺序（可空，不能为负；**按活动查题时按此字段升序返回**） |
-| `isRadio` | boolean | 是否单选：`true` 单选 / `false` 多选（**新增不传默认 `true`**） |
 | `enable` | boolean | 是否启用：`true` 启用 / `false` 禁用（**新增不传默认 `true`**） |
 | `addTime` | string | 创建时间，**后端维护，前端只读** |
 | `updateTime` | string | 最近修改时间，**后端维护，前端只读** |
@@ -42,7 +41,7 @@
 ### 字段格式约定
 
 - 时间字段格式为 ISO：`"2026-12-13T16:00:00"`（注意中间有 `T`），前端格式化展示时自行处理
-- `isRadio`/`enable` 是 **JSON 布尔值**（`true`/`false`），不是 0/1，不要传数字
+- `enable` 是 **JSON 布尔值**（`true`/`false`），不是 0/1，不要传数字
 - `problemNo` 是题目顺序号，问卷端拉题按它升序排列，建议同一活动下不重号（暂未强制校验）
 
 ---
@@ -58,19 +57,17 @@
 {
   "activityCode": "ACT20261213100000X8K2",
   "problemName": "您对本次年会的满意度？",
-  "problemNum": "非常满意|满意|一般|不满意",
+  "problemNum": 4,
   "problemNo": 1,
-  "isRadio": true,
   "enable": true
 }
 ```
 
-> `problemCode`/`problemSignCode` 不传由后端生成（标识码用于统计，同码允许多条）；`isRadio` 不传默认单选；`enable` 不传默认启用。
+> `problemCode`/`problemSignCode` 不传由后端生成（标识码用于统计，同码允许多条）；`enable` 不传默认启用。
 
 - **校验规则**（不通过返回 `code: 1`）：
   - `activityCode`、`problemName` 必填
-  - `problemNo` 可传，传了不能是负数
-  - `isRadio` 可传，不传默认 `true`（单选）
+  - `problemNo`/`problemNum` 可传，传了不能是负数
   - 问题编码重复会失败（后端校验）
 - **返回**：`data` 为新增成功后的完整对象（含 id、生成的编码、时间戳）
 
@@ -83,9 +80,8 @@
     "problemCode": "UNPR20261213160000K7M3",
     "activityCode": "ACT20261213100000X8K2",
     "problemName": "您对本次年会的满意度？",
-    "problemNum": "非常满意|满意|一般|不满意",
+    "problemNum": 4,
     "problemNo": 1,
-    "isRadio": true,
     "enable": true,
     "addTime": "2026-12-13T16:00:00",
     "updateTime": "2026-12-13T16:00:00"
@@ -143,7 +139,6 @@
 {
   "problemName": "您对本次年会的整体满意度？",
   "problemNo": 2,
-  "isRadio": false,
   "enable": true
 }
 ```
@@ -173,6 +168,6 @@
 3. 按活动查题接口查不到时返回**空数组 `[]`** 且 `code: 0`，不算错误；前端渲染问卷按返回顺序展示即可（已按 `problemNo` 排好）。
 4. 路径参数（`id`/`code`）直接拼在 URL 上，特殊字符建议前端做一次 `encodeURIComponent`。
 5. 错误处理统一按 `code !== 0` 处理，`msg` 可直接 toast 给用户。
-6. `isRadio`/`enable` 都是布尔值不是数字；时间字段是 ISO 字符串带 `T`。
+6. `enable` 是布尔值不是数字；时间字段是 ISO 字符串带 `T`。
 7. 新增请求**别传** `addTime`/`updateTime`，传了也会被后端覆盖；新增**不传** `problemCode` 即可拿到自动编码。
-8. 多选题记得显式传 `"isRadio": false`，不传一律按单选处理。
+8. 题型（单选/多选）字段已随表结构调整移除，历史请求体里的 `isRadio` 传了也会被忽略。

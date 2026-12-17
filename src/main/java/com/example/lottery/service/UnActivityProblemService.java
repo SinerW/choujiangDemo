@@ -15,7 +15,7 @@ import java.util.List;
  * 问卷活动问题服务：CRUD + 按活动/编码/启用状态查询。
  * 业务异常抛 IllegalArgumentException/IllegalStateException，由 controller 统一转 ApiResult.fail。
  * 时间约定：AddTime 仅新增时写入，UpdateTime 在新增/更新时由本层刷新，控制器和前端都不碰。
- * 默认值约定：enable 未传默认启用，isRadio 未传默认单选。
+ * 默认值约定：enable 未传默认启用。
  * 编码约定：ProblemCode 主编码强防重；ProblemSignCode 统计标识码未传自动生成（UNS 前缀），
  *           同码允许多条（统计口径可能多题共享），无唯一性校验。
  */
@@ -34,7 +34,7 @@ public class UnActivityProblemService {
 
     // ---------- CRUD ----------
 
-    /** 新增：编码未传则自动生成（UNPR 前缀），未传启用状态默认启用，未传题型默认单选，时间戳由本层写入 */
+    /** 新增：编码未传则自动生成（UNPR 前缀），未传启用状态默认启用，时间戳由本层写入 */
     public UnActivityProblem create(UnActivityProblem unActivityProblem) {
         if (!StringUtils.hasText(unActivityProblem.getProblemCode())) {
             unActivityProblem.setProblemCode(CodeGenerator.generate(CODE_PREFIX));
@@ -44,9 +44,6 @@ public class UnActivityProblemService {
         }
         if (unActivityProblemMapper.countByCode(unActivityProblem.getProblemCode()) > 0) {
             throw new IllegalStateException("问题编码已存在: " + unActivityProblem.getProblemCode());
-        }
-        if (unActivityProblem.getIsRadio() == null) {
-            unActivityProblem.setIsRadio(Boolean.TRUE);   // 未传题型默认单选，避免 bit 列存 NULL 三态
         }
         if (unActivityProblem.getEnable() == null) {
             unActivityProblem.setEnable(Boolean.TRUE);   // 新问题默认启用
@@ -81,9 +78,6 @@ public class UnActivityProblemService {
         }
         if (patch.getProblemNo() != null) {
             problem.setProblemNo(patch.getProblemNo());
-        }
-        if (patch.getIsRadio() != null) {
-            problem.setIsRadio(patch.getIsRadio());
         }
         if (patch.getEnable() != null) {
             problem.setEnable(patch.getEnable());

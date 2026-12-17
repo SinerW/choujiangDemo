@@ -39,6 +39,9 @@ public class ActivityService {
         if (activity.getEnable() == null) {
             activity.setEnable(Boolean.TRUE);   // 新活动默认启用，避免 bit 列存 NULL 三态
         }
+        if (activity.getAuto() == null) {
+            activity.setAuto(Boolean.FALSE);    // 开奖方式默认手动：自动开奖依赖触发机制，保守默认
+        }
         validateTimeWindow(activity.getBeginTime(), activity.getEndTime());
         activityMapper.insert(activity);   // 主键已回填到 activity.id
         log.info("[活动] 新增 {} 编码={}", activity.getActivityName(), activity.getActivityCode());
@@ -69,6 +72,9 @@ public class ActivityService {
         }
         if (patch.getActivityType() != null) {
             activity.setActivityType(patch.getActivityType());
+        }
+        if (patch.getAuto() != null) {
+            activity.setAuto(patch.getAuto());
         }
         validateTimeWindow(activity.getBeginTime(), activity.getEndTime());
         activityMapper.updateById(activity);

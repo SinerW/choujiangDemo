@@ -28,6 +28,7 @@ public class UnActivityPeopleService {
     private static final String CODE_PREFIX = "UNAP";
 
     private final UnActivityPeopleMapper unActivityPeopleMapper;
+    private final PeopleService peopleService;
 
     // ---------- CRUD ----------
 
@@ -137,10 +138,12 @@ public class UnActivityPeopleService {
         return record;
     }
 
-    /** 扫码签到：按活动+人员定位关联后复用 sign（重复签到抛"已签到"；token 过期校验在 SignTokenService 层） */
-    public UnActivityPeople signByToken(String activityCode, String peopleCode) {
-        UnActivityPeople record = sign(getByActivityAndPeople(activityCode, peopleCode).getId());
-        log.info("[活动人员] 扫码签到 activity={} people={}", activityCode, peopleCode);
-        return record;
+    /** 扫码签到：先校验关联存在（异常时不做任何写入）→ 绑定微信 openId 到人员 → 复用 sign 置已签到（重复签到抛"已签到"；token 过期校验在 SignTokenService 层） */
+    public UnActivityPeople signByToken(String activityCode, String peopleCode, String openId) {
+        UnActivityPeople record = getByActivityAndPeople(activityCode, peopleCode);
+        peopleService.bindOpenId(peopleCode, openId);
+        UnActivityPeople signed = sign(record.getId());
+        log.info("[活动人员] 扫码签到 activity={} people={} openId={}", activityCode, peopleCode, openId);
+        return signed;
     }
 }

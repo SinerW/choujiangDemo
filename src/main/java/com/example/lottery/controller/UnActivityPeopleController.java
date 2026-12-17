@@ -158,12 +158,16 @@ public class UnActivityPeopleController {
         return ApiResult.ok(data);
     }
 
-    /** 扫码签到：凭 token 完成签到（token 一次性，核销后即焚；无效/过期统一提示重新生成） */
+    /** 扫码签到：凭 token 完成签到，并把扫码人微信 openId 绑定到人员（token 一次性，核销后即焚；无效/过期统一提示重新生成） */
     @PostMapping("/sign/byToken")
     public ApiResult<UnActivityPeople> signByToken(@RequestBody Map<String, String> req) {
         String token = (req == null) ? null : req.get("token");
         if (token == null || token.isEmpty()) {
             return ApiResult.fail("token 不能为空");
+        }
+        String openId = (req == null) ? null : req.get("openid");
+        if (openId == null || openId.isEmpty()) {
+            return ApiResult.fail("openId 不能为空");
         }
         Optional<SignTokenService.SignTokenPayload> payload = signTokenService.consume(token);
         if (!payload.isPresent()) {
@@ -171,7 +175,7 @@ public class UnActivityPeopleController {
         }
         try {
             return ApiResult.ok(unActivityPeopleService.signByToken(
-                    payload.get().getActivityCode(), payload.get().getPeopleCode()));
+                    payload.get().getActivityCode(), payload.get().getPeopleCode(), openId));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResult.fail(e.getMessage());
         }
