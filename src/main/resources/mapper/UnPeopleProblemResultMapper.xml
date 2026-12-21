@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lottery.mapper.UnPeopleProblemResultMapper">
+
+    <!-- 本表列名为 PascalCase，与驼峰属性不一致，必须用 resultMap 显式映射 -->
+    <resultMap id="BaseResultMap" type="UnPeopleProblemResult">
+        <id column="Id" property="id"/>
+        <result column="PeopleCode" property="peopleCode"/>
+        <result column="ProblemCode" property="problemCode"/>
+        <result column="ActivityCode" property="activityCode"/>
+        <result column="ResultCount" property="resultCount"/>
+        <result column="AddTime" property="addTime"/>
+        <result column="UpdateTime" property="updateTime"/>
+        <result column="Enable" property="enable"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        Id, PeopleCode, ProblemCode, ActivityCode, ResultCount, AddTime, UpdateTime, Enable
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO un_people_problem_result
+            (PeopleCode, ProblemCode, ActivityCode, ResultCount, AddTime, UpdateTime, Enable)
+        VALUES
+            (#{peopleCode}, #{problemCode}, #{activityCode}, #{resultCount}, #{addTime}, #{updateTime}, #{enable})
+    </insert>
+
+    <delete id="deleteByProblemCode">
+        DELETE FROM un_people_problem_result WHERE ProblemCode = #{problemCode}
+    </delete>
+
+    <delete id="deleteByActivityCode">
+        DELETE FROM un_people_problem_result WHERE ActivityCode = #{activityCode}
+    </delete>
+
+    <select id="selectByActivityCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_people_problem_result
+        WHERE ActivityCode = #{activityCode} ORDER BY Id ASC
+    </select>
+
+    <select id="selectByProblemCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_people_problem_result
+        WHERE ProblemCode = #{problemCode} ORDER BY Id ASC
+    </select>
+</mapper>
