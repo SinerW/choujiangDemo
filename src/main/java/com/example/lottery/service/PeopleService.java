@@ -120,6 +120,11 @@ public class PeopleService {
         return people;
     }
 
+    /** 按 openId 查（不抛异常，查不到返回 null；签到校验等"未绑定属正常情况"的静默场景用） */
+    public People findByOpenId(String openId) {
+        return peopleMapper.selectByOpenId(openId);
+    }
+
     /** 日志描述：姓名(类型) */
     private String describe(People people) {
         String typeName = Integer.valueOf(People.TYPE_VISITOR).equals(people.getPeopleType()) ? "访客" : "员工";

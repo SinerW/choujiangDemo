@@ -223,8 +223,10 @@
 - **Body**：`application/json`
 
 ```json
-{ "token": "5f8a9c6e2b1d4a3f8e7c6d5b4a3f2e1d", "openId": "oXyz1234567890" }
+{ "token": "5f8a8c6e2b1d4a3f8e7c6d5b4a3f2e1d", "openid": "oXyz1234567890" }
 ```
+
+> 注意：字段名是**小写 `openid`**（与微信侧命名一致），传 `openId` 会报 `openId 不能为空`。
 
 - **说明**：扫码方扫第 9 节生成的二维码拿到 token 后，凭 token 完成签到，效果等价于第 8 节（`sign` 置为 `true`）；同时后端会把 `openId` 绑定到该员工编码对应的 `people` 表记录（`PeopleOpenId` 字段），用于后续微信登录态与人员关联
 - **校验规则**（不通过返回 `code: 1`）：
@@ -249,6 +251,32 @@
 
 ---
 
+### 12. 校验是否已签到
+
+- **POST** `/api/admin/unActivityPeople/checkSign`
+- **Body**：`application/json`
+
+```json
+{ "openid": "oXyz1234567890" }
+```
+
+- **说明**：判断**当前微信用户**在"当前进行中的活动"里是否已签到（前端扫码页静默调用，`silent: true`）。**长期有效**，不依赖第 9 节那个 3 分钟寿命的签到 token
+  - "进行中的活动" = 活动 `enable=true` 且当前时间落在 `BeginTime ~ EndTime` 窗口内（窗口字段为空视为该侧不设限）
+- **校验规则**（不通过返回 `code: 1`）：
+  - `openid` 必填
+  - 当前没有进行中的活动：msg 为 `当前没有进行中的活动`
+  - 同时有多个进行中的活动：msg 为 `当前有多个进行中的活动，无法定位签到活动`
+- **返回**：`data` 为 `{ signed, activityCode, peopleCode }`
+  - `signed`：该微信用户（openid 绑定的人员）在该活动中是否已签到
+  - `activityCode`：命中的进行中活动编码
+  - `peopleCode`：openid 绑定的人员编码；**微信未绑定任何人员 / 人员不在该活动时为 `null`，此时 `signed=false`，不算错误**
+
+```json
+{ "code": 0, "msg": "ok", "data": { "signed": true, "activityCode": "ACT20261213100000X8K2", "peopleCode": "EMP001" } }
+```
+
+---
+
 ## 接入注意事项
 
 1. **所有请求都是 POST**，不要用 PUT/DELETE。
@@ -256,6 +284,6 @@
 3. 维度查询接口（按活动/按人/按关联编码）查不到时返回**空数组 `[]`** 且 `code: 0`，不算错误，前端注意区分"空列表"与"请求失败"。
 4. 路径参数直接拼在 URL 上，特殊字符建议前端做一次 `encodeURIComponent`。
 5. 错误处理统一按 `code !== 0` 处理，`msg` 可直接 toast 给用户。
-6. `enable`/`sign` 都是布尔值不是数字；签到走专用接口（自带防重复），不要自己调 `/update` 传 `sign`。两种签到方式：后台管理直接签用 `/sign`（第 8 节）；现场扫码用 `/sign/qrcode` 生成 + `/sign/byToken` 核销（第 9/10 节）。
+6. `enable`/`sign` 都是布尔值不是数字；签到走专用接口（自带防重复），不要自己调 `/update` 传 `sign`。两种签到方式：后台管理直接签用 `/sign`（第 8 节）；现场扫码用 `/sign/qrcode` 生成 + `/sign/byToken` 核销（第 9/10 节）。判断用户是否已签到用 `/checkSign`（第 12 节，按 openid 长期查询）。
 7. 扫码签到 token 是**内存态**（服务重启即全部失效）且一次性消费，前端倒计时到 0 或核销失败提示"无效或已过期"时，重新调 `/sign/qrcode` 生成新码即可，无需其他处理。
 7. 新增请求**别传** `createTime`，传了也会被后端覆盖；`unCode` 不传即拿自动编码（前缀 `UN`）；想换绑活动/人员走"删除 + 重新关联"。

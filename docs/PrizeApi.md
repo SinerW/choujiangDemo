@@ -32,6 +32,7 @@
 | `prizeName` | string | 奖品名称（新增必填） |
 | `prizeNum` | number | 奖品数量（不可为负数） |
 | `enable` | boolean | 是否启用：`true` 启用 / `false` 禁用（**新增不传默认 `true`**） |
+| `factor` | boolean | 是否启用抽奖因子：`true` 走 `prize_factor` 因子配置抽奖 / `false` 普通抽奖（**新增不传默认 `false`**；因子明细配置见 PrizeFactorApi.md） |
 | `addTime` | string | 创建时间，**后端维护，前端只读** |
 | `updateTime` | string | 最近修改时间，**后端维护，前端只读** |
 

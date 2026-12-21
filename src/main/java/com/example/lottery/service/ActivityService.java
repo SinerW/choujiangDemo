@@ -8,6 +8,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -103,8 +105,26 @@ public class ActivityService {
     }
 
     /** 按启用状态查：true 启用 / false 禁用 */
-    public List<Activity> listByEnable(Boolean enable) {
-        return activityMapper.selectByEnable(enable);
+    public List<Activity> listByEnable(Boolean enable,Integer type) {
+        return activityMapper.selectByEnable(enable,type);
+    }
+
+    /**
+     * 当前进行中的活动：启用中且当前时间落在 BeginTime~EndTime 窗口内（窗口字段为 null 视为该侧不设限）。
+     * 本表无独立"启动状态"字段，"进行中"由 Enable + 时间窗口推导。
+     * 可能返回多条（运营同时开多个活动），由调用方决定取舍。
+     */
+    public List<Activity> listRunning(Integer type) {
+        LocalDateTime now = LocalDateTime.now();
+        List<Activity> running = new ArrayList<>();
+        for (Activity activity : listByEnable(Boolean.TRUE,type)) {
+            boolean afterBegin = activity.getBeginTime() == null || !now.isBefore(activity.getBeginTime());
+            boolean beforeEnd = activity.getEndTime() == null || !now.isAfter(activity.getEndTime());
+            if (afterBegin && beforeEnd) {
+                running.add(activity);
+            }
+        }
+        return running;
     }
 
     /** 按活动编码查 */
@@ -114,6 +134,18 @@ public class ActivityService {
             throw new IllegalArgumentException("活动不存在，编码: " + code);
         }
         return activity;
+    }
+
+    /**
+     * 关闭活动：把当前时间写入 EndTime（"关闭问卷"入口在 UnActivityProblemController /close/{code}）。
+     * 不走 validateTimeWindow：关闭是终态运营动作，活动还没开始（BeginTime 在未来）也应允许直接关掉。
+     */
+    public void closeByCode(String activityCode) {
+        Activity activity = getByCode(activityCode);
+        LocalDateTime now = LocalDateTime.now();
+        activity.setEndTime(now);
+        activityMapper.updateById(activity);   // 部分更新仅覆盖 EndTime，其余字段原样保留
+        log.info("[活动] 关闭 编码={} 名称={} EndTime={}", activityCode, activity.getActivityName(), now);
     }
 
     /** 时间窗口校验：两个字段都有值时，开始时间不得晚于结束时间 */

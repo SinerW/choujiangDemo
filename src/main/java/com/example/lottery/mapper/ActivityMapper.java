@@ -26,7 +26,7 @@ public interface ActivityMapper {
     List<Activity> selectAll();
 
     /** 按启用状态查：true 启用 / false 禁用 */
-    List<Activity> selectByEnable(Boolean enable);
+    List<Activity> selectByEnable(Boolean enable,Integer type);
 
     /** 按活动编码查（走 idx_1 索引） */
     Activity selectByCode(String activityCode);

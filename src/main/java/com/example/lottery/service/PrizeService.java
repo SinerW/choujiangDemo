@@ -39,6 +39,9 @@ public class PrizeService {
         if (prize.getEnable() == null) {
             prize.setEnable(Boolean.TRUE);   // 新奖品默认启用，避免 bit 列存 NULL 三态
         }
+        if (prize.getFactor() == null) {
+            prize.setFactor(Boolean.FALSE);   // 未传默认不启用抽奖因子，避免 bit 列存 NULL 三态
+        }
         LocalDateTime now = LocalDateTime.now();
         prize.setAddTime(now);
         prize.setUpdateTime(now);
@@ -65,6 +68,9 @@ public class PrizeService {
         }
         if (patch.getEnable() != null) {
             prize.setEnable(patch.getEnable());
+        }
+        if (patch.getFactor() != null) {
+            prize.setFactor(patch.getFactor());
         }
         prize.setUpdateTime(LocalDateTime.now());
         prizeMapper.updateById(prize);

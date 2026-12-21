@@ -1,7 +1,9 @@
 package com.example.lottery.controller;
 
 import com.example.lottery.common.ApiResult;
+import com.example.lottery.model.Activity;
 import com.example.lottery.model.UnActivityPeople;
+import com.example.lottery.service.ActivityService;
 import com.example.lottery.service.SignTokenService;
 import com.example.lottery.service.UnActivityPeopleService;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +18,7 @@ import java.util.Optional;
  * 活动人员关联 REST 接口（un_activity_people 表 CRUD + 签到）。
  * 安全约定：统一用 POST（参数不进 URL、PUT/DELETE 不经过网关/安全设备拦截），
  * 动作靠路径后缀区分：/list /activity/{code} /people/{code} /un/{unCode} /{id} /{id}/update /{id}/sign /{id}/delete
- *                   /sign/qrcode（生成签到 token） /sign/byToken（扫码核销签到）。
+ *                   /sign/qrcode（生成签到 token） /sign/byToken（扫码核销签到） /checkSign（校验是否已签到）。
  * 鉴权约定同 PrizeController：管理端暂不校验（内网/开发期假定可信）。
  */
 @RestController
@@ -25,6 +27,7 @@ import java.util.Optional;
 public class UnActivityPeopleController {
 
     private final UnActivityPeopleService unActivityPeopleService;
+    private final ActivityService activityService;
     private final SignTokenService signTokenService;
 
     /** 新增关联（启用状态不传默认启用，签到状态不传默认未签到） */
@@ -179,5 +182,34 @@ public class UnActivityPeopleController {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResult.fail(e.getMessage());
         }
+    }
+
+    /**
+     * 校验是否已签到：判断"当前微信用户(openId)"在当前进行中的活动里是否已签到（前端扫码页静默调用）。
+     * 长期有效查询，不依赖 3 分钟寿命的签到 token；"进行中的活动"由 ActivityService.listRunning 推导
+     * （启用中 + 当前时间在 BeginTime/EndTime 窗口内），必须恰好一个，0 个/多个无法唯一定位返回失败。
+     * 微信未绑定人员 / 人员不在该活动，均视为未签到（signed=false），不算错误。
+     */
+    @PostMapping("/checkSign")
+    public ApiResult<Map<String, Object>> checkSign(@RequestBody Map<String, String> req) {
+        String openId = (req == null) ? null : req.get("openid");
+        if (openId == null || openId.isEmpty()) {
+            return ApiResult.fail("openId 不能为空");
+        }
+        List<Activity> running = activityService.listRunning(0);
+        if (running.isEmpty()) {
+            return ApiResult.fail("当前没有进行中的活动");
+        }
+        if (running.size() > 1) {
+            return ApiResult.fail("当前有多个进行中的活动，无法定位签到活动");
+        }
+        UnActivityPeople record = unActivityPeopleService.getByActivityAndOpenId(
+                running.get(0).getActivityCode(), openId);
+        boolean signed = record != null && Boolean.TRUE.equals(record.getSign());
+        Map<String, Object> data = new HashMap<>();
+        data.put("signed", signed);
+        data.put("activityCode", running.get(0).getActivityCode());
+        data.put("peopleCode", record == null ? null : record.getPeopleCode());
+        return ApiResult.ok(data);
     }
 }

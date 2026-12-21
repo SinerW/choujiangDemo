@@ -144,6 +144,7 @@
 ```
 
 - **校验规则**：`problemNo` 传了不能是负数；`problemCode` 传了会和别的问题查重
+- **关闭本题**：`enable` 置 `false` 时后端在**更新成功后**自动统计该题得票并**落库** `un_people_problem_result`：以该活动关联员工名单为基准每人一行（**0 票也落库**），答案里出现但不在名单的编码按脏数据告警后照常计入；`ResultCount` 为各名次票数 `||` 拼接（`第一名票数||第二名票数||…`），名次数以本题 `problemNum` 为上限；重复触发（再次禁用）会清本题旧行重算，结果刷新为最新；更新失败（如编码冲突）不会落库；落库完成后通过 WebSocket 把**个人得票**定向推送给在线的活动成员（消息类型 `PROBLEM_RESULT`，见接口 11）
 - **注意**：`addTime` 不允许修改（传了也会被忽略）；`updateTime` 由后端自动刷新
 - **返回**：`data` 为更新后的完整对象；id 不存在返回 `code: 1`
 
@@ -161,6 +162,151 @@
 
 ---
 
+### 8. 关闭问卷
+
+- **POST** `/api/admin/unActivityProblem/close/{code}`
+- **路径参数**：`code` - **活动编码**（问卷所属 activity 表的 `ActivityCode`，如 `ACT20261213100000X8K2`）
+- **作用**：把当前时间写入该活动的 `endTime`（activity 表）。关闭后，该活动下所有题目的答题提交与答案修改（unProblemPeople 新增/更新）一律拒绝
+- **返回**：`data` 为该问卷的**得票统计预览**数组（关闭即统计，暂未落库）：每行 = 某员工在某题的得票情况，`resultCount` 为各名次票数按 `||` 拼接（`第一名票数||第二名票数||第三名票数…`，与投票记录同风格）；题内按总票数降序；活动编码不存在返回 `code: 1`
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    { "activityCode": "ACT20261213100000X8K2", "problemCode": "UNPR20261213160000K7M3", "peopleCode": "EMP001", "resultCount": "2||1||0" }
+  ]
+}
+```
+
+- **统计口径**：答案串按 `||` 分隔，位置即名次（第一段=第一名）；每题名次数以该题 `problemNum` 为上限，答案里多出来的位次按脏数据告警并忽略；`enable=false` 的答题记录当前也计入；统计结果只包含得过票的员工（无人作答的题不产生行）
+- **落库口径差异**：本接口（活动级关闭）统计**只算预览不落库**，且只含得过票的员工；单题禁用（接口 6，`enable=false`）统计会**落库** `un_people_problem_result`，以活动关联员工名单为基准行、0 票也生成一行
+- **注意**：关闭不校验活动开始时间（活动还没开始也允许直接关闭）；重复调用会把 `endTime` 刷新为最新调用时间并重新统计，幂等无害
+
+---
+
+### 9. 推送当前问卷题（WebSocket 广播）
+
+- **POST** `/api/admin/unActivityProblem/push/problem`
+- **Body**：`application/json`（只需 `problemCode`，其余字段传了会被忽略）
+
+```json
+{ "problemCode": "UNPR20261213160000K7M3" }
+```
+
+- **作用**：向**所有在线**小程序 WebSocket 用户广播一条 `PROBLEM_START` 消息，告知现在要填写的题目；不在线的用户收不到（不做离线补偿，用户连上后可走接口 3 自己拉题）
+- **校验规则**：`problemCode` 必填；编码不存在返回 `code: 1`
+- **返回**：`data` 为回库反查后的题目完整对象（广播内容以后端库里的数据为准，不是前端传的）
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": { "id": 1, "problemCode": "UNPR20261213160000K7M3", "activityCode": "ACT20261213100000X8K2", "problemName": "您对本次年会的满意度？", "problemNum": 4, "problemNo": 1, "enable": true, "addTime": "2026-12-13T16:00:00", "updateTime": "2026-12-13T16:00:00" }
+}
+```
+
+- **小程序端收到的 WebSocket 消息**（端点 `ws://host:8080/ws?token=xxx`）：
+
+```json
+{
+  "type": "PROBLEM_START",
+  "awardId": null,
+  "data": {
+    "activityCode": "ACT20261213100000X8K2",
+    "problemCode": "UNPR20261213160000K7M3",
+    "problemName": "您对本次年会的满意度？",
+    "problemNo": 1,
+    "problemNum": 4
+  }
+}
+```
+
+- **补发机制**：推送成功后，后端会把该题记录为"当前题"。任何用户**在此之后才建立 WebSocket 连接**（晚登录/断线重连）都会在握手成功后立刻收到一次同样的 `PROBLEM_START` 补发，无需管理端重复操作；重复调用本接口即为手动重推（覆盖当前题）
+- **当前题清除**：调用接口 8（`close/{活动编码}`）关闭问卷后"当前题"被清空，此后新连接用户不再收到补发
+- **小程序端注意**：断线重连会触发补发，客户端按 `problemCode` 去重（已展示/已作答的题不再重复 toast），避免重连时重复打扰
+
+---
+
+### 10. 大屏看板：各名次得票最多员工
+
+- **POST** `/api/admin/unProblemPeople/count/console`（注意基路径是 unProblemPeople）
+- **Body**：`application/json`
+
+```json
+{ "problemCode": "UNPR20261213160000K7M3" }
+```
+
+- **作用**：本题每个名次（第一名、第二名、第三名…）取得票最多的员工
+- **排除规则**：前一名次的获胜者在**后续所有名次不再参选**（每人最多占一个名次），依次类推
+- **同票处理**：按员工编码字典序取第一
+- **无人获奖**：某名次剩余候选全部 0 票时，该名次 `peopleCode` 返回 `null`（不给 0 票的人"发奖"）
+- **数据源**：优先读落库统计结果（题目禁用/接口 6 `enable=false` 时生成），**未落库时实时计算返回（不写库）**，投票进行中调用也能拿到正确数值
+- **返回**：
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "problemCode": "UNPR20261213160000K7M3",
+    "rankCount": 3,
+    "winners": [
+      { "rank": 1, "peopleCode": "EMP001", "votes": 5 },
+      { "rank": 2, "peopleCode": "EMP002", "votes": 3 },
+      { "rank": 3, "peopleCode": null, "votes": 0 }
+    ]
+  }
+}
+```
+
+---
+
+### 11. 单人统计：某员工在本题各名次的得票数
+
+- **POST** `/api/admin/unProblemPeople/count/people`
+- **Body**：`application/json`
+
+```json
+{ "problemCode": "UNPR20261213160000K7M3", "peopleCode": "EMP001" }
+```
+
+- **作用**：查指定员工在本题所有名次上的得票数；**没得过票的名次返回 0**（员工不在活动名单/未作答/未统计时也全 0，不报错）
+- **数据源**：同接口 10（优先落库，未落库实时算）
+- **返回**：`votes` 为数组（下标 0 = 第一名），`resultCount` 为同数据的 `||` 拼接串（与结果表风格一致，前端任选其一用）
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "problemCode": "UNPR20261213160000K7M3",
+    "peopleCode": "EMP001",
+    "rankCount": 3,
+    "resultCount": "2||1||0",
+    "votes": [2, 1, 0]
+  }
+}
+```
+
+- **小程序端对接**：本接口保留作**离线兜底/结果页刷新/大屏查询**；题目关闭落库后，后端会主动向在线成员逐个推送 WebSocket 消息（按各自 openId 反查人员编码、推送各自的得票），**小程序端应订阅 `PROBLEM_RESULT` 而不是主动轮询本接口**：
+
+```json
+{
+  "type": "PROBLEM_RESULT",
+  "awardId": null,
+  "data": {
+    "problemCode": "UNPR20261213160000K7M3",
+    "peopleCode": "EMP001",
+    "rankCount": 3,
+    "resultCount": "2||1||0",
+    "votes": [2, 1, 0]
+  }
+}
+```
+
+---
+
 ## 接入注意事项
 
 1. **所有请求都是 POST**，不要用 PUT/DELETE。
@@ -171,3 +317,4 @@
 6. `enable` 是布尔值不是数字；时间字段是 ISO 字符串带 `T`。
 7. 新增请求**别传** `addTime`/`updateTime`，传了也会被后端覆盖；新增**不传** `problemCode` 即可拿到自动编码。
 8. 题型（单选/多选）字段已随表结构调整移除，历史请求体里的 `isRadio` 传了也会被忽略。
+9. 问卷通过 `close/{活动编码}` 关闭后（activity 表 `endTime` 早于当前时间），该活动下所有题目的**答题新增与修改**都会返回 `code: 1`，msg 为 `问卷所属活动已结束: {活动编码}，结束时间 ...`；管理端仍可查题、查答题记录、删历史数据（删除不受限）。

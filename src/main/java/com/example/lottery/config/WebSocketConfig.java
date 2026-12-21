@@ -22,7 +22,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(lotteryWebSocketHandler, "/ws/lottery")
+        registry.addHandler(lotteryWebSocketHandler, "/ws")
                 .addInterceptors(wsAuthInterceptor)
                 .setAllowedOrigins("*");    // 小程序无浏览器同源限制；Web 管理端调试用
     }

@@ -2,6 +2,7 @@ package com.example.lottery.websocket;
 
 import com.example.lottery.common.Message;
 import com.example.lottery.common.MessageType;
+import com.example.lottery.service.ProblemPushState;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -14,9 +15,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 抽奖长连接处理器：/ws/lottery?token=xxx
+ * 抽奖/问卷长连接处理器：/ws?token=xxx
  * 鉴权不在本类 —— 握手阶段由 {@link WsAuthInterceptor} 校验 token，
  * 通过后 openid 已写入 session attributes（key: openid）。
+ * 连接建立后若存在"当前问卷题"（见 {@link ProblemPushState}），立即补发一次 PROBLEM_START。
  */
 @Slf4j
 @Component
@@ -25,16 +27,23 @@ public class LotteryWebSocketHandler extends TextWebSocketHandler {
     public static final String ATTR_OPENID = "openid";
 
     private final WebSocketSessionRegistry registry;
+    private final ProblemPushState problemPushState;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public LotteryWebSocketHandler(WebSocketSessionRegistry registry) {
+    public LotteryWebSocketHandler(WebSocketSessionRegistry registry, ProblemPushState problemPushState) {
         this.registry = registry;
+        this.problemPushState = problemPushState;
     }
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         String openid = (String) session.getAttributes().get(ATTR_OPENID);
         registry.register(openid, session);
+        // 补发：推送时人不在线（晚登录/断线重连）的用户，连接建立后立刻拿到"当前题"
+        Message<Map<String, Object>> catchUp = problemPushState.currentMessage();
+        if (catchUp != null) {
+            registry.sendToUser(openid, catchUp);
+        }
     }
 
     @Override

@@ -48,7 +48,7 @@ public class ActivityController {
             }
         }
         List<Activity> list = (enableFilter == null) ? activityService.listAll()
-                : activityService.listByEnable(enableFilter);
+                : activityService.listByEnable(enableFilter,null);
         return ApiResult.ok(list);
     }
 

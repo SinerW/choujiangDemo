@@ -28,6 +28,9 @@ public class Prize {
     /** 是否启用：true 启用 / false 禁用，列 Enable（bit(1)，MyBatis 自动映射 Boolean） */
     private Boolean enable;
 
+    /** 是否启用抽奖因子：true 走 prize_factor 因子配置抽奖 / false 普通抽奖，列 Factor（bit(1)，DDL 默认 NULL，应用层新增未传时默认 false 避免 NULL 三态） */
+    private Boolean factor;
+
     /** 创建时间，列 AddTime（由 Service 在新增时写入，业务层不暴露修改入口） */
     private LocalDateTime addTime;
 

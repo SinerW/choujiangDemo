@@ -2,6 +2,7 @@ package com.example.lottery.service;
 
 import com.example.lottery.common.CodeGenerator;
 import com.example.lottery.mapper.UnActivityPeopleMapper;
+import com.example.lottery.model.People;
 import com.example.lottery.model.UnActivityPeople;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -121,6 +122,19 @@ public class UnActivityPeopleService {
             throw new IllegalArgumentException("该人员不在活动中: " + activityCode + " / " + peopleCode);
         }
         return record;
+    }
+
+    /**
+     * 签到校验：按微信 openId 反查人员在指定活动里的关联记录。
+     * openId 未绑定任何人员 / 人员不在该活动，都返回 null（对扫码页静默校验而言属正常情况，不是错误），
+     * 关联记录存在时 sign 即签到状态。
+     */
+    public UnActivityPeople getByActivityAndOpenId(String activityCode, String openId) {
+        People people = peopleService.findByOpenId(openId);
+        if (people == null) {
+            return null;
+        }
+        return unActivityPeopleMapper.selectByActivityAndPeople(activityCode, people.getPeopleCode());
     }
 
     // ---------- 业务动作 ----------

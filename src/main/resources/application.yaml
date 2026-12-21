@@ -47,5 +47,7 @@ mini:
 
 wx:
   openId: https://api.weixin.qq.com/sns/jscode2session?appid=APPID&secret=SECRET&js_code=JSCODE&grant_type=authorization_code
-  accessToken: https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=APPID&secret=APPSECRET
+  # 稳定版 access_token（POST JSON 接口，grant_type/appid/secret 放请求体）：
+  # 有效期内重复调用返回同一个 token，不会被其他端重复获取挤掉——替代旧 /cgi-bin/token 解决 40001 互踩问题
+  stableToken: https://api.weixin.qq.com/cgi-bin/stable_token
   unlimited: https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=ACCESSTOKEN

@@ -10,17 +10,18 @@
         <result column="PrizeName" property="prizeName"/>
         <result column="PrizeNum" property="prizeNum"/>
         <result column="Enable" property="enable"/>
+        <result column="Factor" property="factor"/>
         <result column="AddTime" property="addTime"/>
         <result column="UpdateTime" property="updateTime"/>
     </resultMap>
 
     <sql id="Base_Column_List">
-        Id, PrizeCode, PrizeName, PrizeNum, Enable, AddTime, UpdateTime
+        Id, PrizeCode, PrizeName, PrizeNum, Enable, Factor, AddTime, UpdateTime
     </sql>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO prize (PrizeCode, PrizeName, PrizeNum, Enable, AddTime, UpdateTime)
-        VALUES (#{prizeCode}, #{prizeName}, #{prizeNum}, #{enable}, #{addTime}, #{updateTime})
+        INSERT INTO prize (PrizeCode, PrizeName, PrizeNum, Enable, Factor, AddTime, UpdateTime)
+        VALUES (#{prizeCode}, #{prizeName}, #{prizeNum}, #{enable}, #{factor}, #{addTime}, #{updateTime})
     </insert>
 
     <!-- 部分更新：AddTime 是创建时间，不允许通过更新接口改动 -->
@@ -31,6 +32,7 @@
             <if test="prizeName != null">PrizeName = #{prizeName},</if>
             <if test="prizeNum != null">PrizeNum = #{prizeNum},</if>
             <if test="enable != null">Enable = #{enable},</if>
+            <if test="factor != null">Factor = #{factor},</if>
             <if test="updateTime != null">UpdateTime = #{updateTime},</if>
         </set>
         WHERE Id = #{id}

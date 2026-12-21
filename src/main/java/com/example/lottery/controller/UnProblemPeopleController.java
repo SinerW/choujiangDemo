@@ -2,16 +2,19 @@ package com.example.lottery.controller;
 
 import com.example.lottery.common.ApiResult;
 import com.example.lottery.model.UnProblemPeople;
+import com.example.lottery.service.UnPeopleProblemResultService;
 import com.example.lottery.service.UnProblemPeopleService;
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 问题人员关联（答题记录）REST 接口（un_problem_people 表 CRUD）。
  * 安全约定：统一用 POST（参数不进 URL、PUT/DELETE 不经过网关/安全设备拦截），
- * 动作靠路径后缀区分：/list /problem/{code} /people/{code} /{id} /{id}/update /{id}/delete。
+ * 动作靠路径后缀区分：/list /problem/{code} /people/{code} /{id} /{id}/update /{id}/delete /count/console /count/people。
  * 鉴权约定同 PrizeController：管理端暂不校验（内网/开发期假定可信）。
  */
 @RestController
@@ -20,6 +23,7 @@ import java.util.List;
 public class UnProblemPeopleController {
 
     private final UnProblemPeopleService unProblemPeopleService;
+    private final UnPeopleProblemResultService unPeopleProblemResultService;
 
     /** 新增答题记录（题目/答复人编码须真实存在；启用状态不传默认启用；同一人对同一题重复提交返回失败，改答案走 update） */
     @PostMapping
@@ -38,6 +42,49 @@ public class UnProblemPeopleController {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ApiResult.fail(e.getMessage());
         }
+    }
+
+    /**
+     * 大屏看板：本题每个名次取得票最多的员工。
+     * 排除规则：前一名次获胜者在后续所有名次不再参选（每人最多占一个名次）；
+     * 同票按员工编码字典序取第一；某名次候选全 0 票时该名次无人获奖（peopleCode 为 null）。
+     * 优先读落库统计结果（题目禁用时生成），未落库时实时计算返回。
+     */
+    @PostMapping("/count/console")
+    public ApiResult<Map<String, Object>> countProblemInConsole(@RequestBody ProblemCountReq req) {
+        if (req.getProblemCode() == null || req.getProblemCode().isEmpty()) {
+            return ApiResult.fail("problemCode 不能为空");
+        }
+        try {
+            return ApiResult.ok(unPeopleProblemResultService.rankWinners(req.getProblemCode()));
+        } catch (IllegalArgumentException e) {
+            return ApiResult.fail(e.getMessage());
+        }
+    }
+
+    /** 单人统计：查某员工在本题各名次的得票数，0 票返回 0（优先读落库统计结果，未落库时实时计算返回） */
+    @PostMapping("/count/people")
+    public ApiResult<Map<String, Object>> countProblemPeople(@RequestBody ProblemCountReq req) {
+        if (req.getProblemCode() == null || req.getProblemCode().isEmpty()) {
+            return ApiResult.fail("problemCode 不能为空");
+        }
+        if (req.getPeopleCode() == null || req.getPeopleCode().isEmpty()) {
+            return ApiResult.fail("peopleCode 不能为空");
+        }
+        try {
+            return ApiResult.ok(unPeopleProblemResultService.peopleVotes(req.getProblemCode(), req.getPeopleCode()));
+        } catch (IllegalArgumentException e) {
+            return ApiResult.fail(e.getMessage());
+        }
+    }
+
+    /** 统计查询请求体（非实体类，不入 model 包，作为 controller 静态内部类）：/count/console 只需 problemCode，/count/people 两个都必填 */
+    @Data
+    public static class ProblemCountReq {
+        /** 问题编码 */
+        private String problemCode;
+        /** 员工编码（/count/people 必填，/count/console 忽略） */
+        private String peopleCode;
     }
 
     /** 答题记录列表：可按启用状态过滤，不传 enable 查全部 */

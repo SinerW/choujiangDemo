@@ -52,7 +52,11 @@
     </select>
 
     <select id="selectByEnable" resultMap="BaseResultMap">
-        SELECT <include refid="Base_Column_List"/> FROM activity WHERE Enable = #{enable} ORDER BY Id DESC
+        SELECT <include refid="Base_Column_List"/> FROM activity WHERE Enable = #{enable}
+        <if test="type != null">
+            and ActivityType = #{type}
+        </if>
+        ORDER BY Id DESC
     </select>
 
     <select id="selectByCode" resultMap="BaseResultMap">
