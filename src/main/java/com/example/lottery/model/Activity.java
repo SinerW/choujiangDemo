@@ -4,6 +4,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 活动实体（纯 POJO，映射见 resources/mapper/ActivityMapper.xml，表 activity）。
@@ -43,5 +44,8 @@ public class Activity {
 
     /** 开奖方式：true 自动 / false 手动，列 Auto（bit(1)，MyBatis 自动映射 Boolean；新增不传默认手动） */
     private Boolean auto;
+
+    /** 绑定的奖品列表（非表列，resultMap 不映射；仅活动列表接口对 ActivityType=2 抽奖活动按 ActivityCode 反查 prize 填充，其余场景为 null） */
+    private List<Prize> prizes;
 
 }

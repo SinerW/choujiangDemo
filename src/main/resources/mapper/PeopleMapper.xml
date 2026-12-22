@@ -11,15 +11,16 @@
         <result column="PeopleType" property="peopleType"/>
         <result column="PeopleCom" property="peopleCom"/>
         <result column="PeopleOpenId" property="peopleOpenId"/>
+        <result column="StartTime" property="startTime"/>
     </resultMap>
 
     <sql id="Base_Column_List">
-        Id, PeopleCode, PeopleName, PeopleType, PeopleCom, PeopleOpenId
+        Id, PeopleCode, PeopleName, PeopleType, PeopleCom, PeopleOpenId, StartTime
     </sql>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO people (PeopleCode, PeopleName, PeopleType, PeopleCom, PeopleOpenId)
-        VALUES (#{peopleCode}, #{peopleName}, #{peopleType}, #{peopleCom}, #{peopleOpenId})
+        INSERT INTO people (PeopleCode, PeopleName, PeopleType, PeopleCom, PeopleOpenId, StartTime)
+        VALUES (#{peopleCode}, #{peopleName}, #{peopleType}, #{peopleCom}, #{peopleOpenId}, #{startTime})
     </insert>
 
     <update id="updateById">
@@ -30,6 +31,7 @@
             <if test="peopleType != null">PeopleType = #{peopleType},</if>
             <if test="peopleCom != null">PeopleCom = #{peopleCom},</if>
             <if test="peopleOpenId != null">PeopleOpenId = #{peopleOpenId},</if>
+            <if test="startTime != null">StartTime = #{startTime},</if>
         </set>
         WHERE Id = #{id}
     </update>

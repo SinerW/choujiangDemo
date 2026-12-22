@@ -9,6 +9,7 @@
         <result column="PrizeCode" property="prizeCode"/>
         <result column="PrizeName" property="prizeName"/>
         <result column="PrizeNum" property="prizeNum"/>
+        <result column="ActivityCode" property="activityCode"/>
         <result column="Enable" property="enable"/>
         <result column="Factor" property="factor"/>
         <result column="AddTime" property="addTime"/>
@@ -16,12 +17,12 @@
     </resultMap>
 
     <sql id="Base_Column_List">
-        Id, PrizeCode, PrizeName, PrizeNum, Enable, Factor, AddTime, UpdateTime
+        Id, PrizeCode, PrizeName, PrizeNum, ActivityCode, Enable, Factor, AddTime, UpdateTime
     </sql>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO prize (PrizeCode, PrizeName, PrizeNum, Enable, Factor, AddTime, UpdateTime)
-        VALUES (#{prizeCode}, #{prizeName}, #{prizeNum}, #{enable}, #{factor}, #{addTime}, #{updateTime})
+        INSERT INTO prize (PrizeCode, PrizeName, PrizeNum, ActivityCode, Enable, Factor, AddTime, UpdateTime)
+        VALUES (#{prizeCode}, #{prizeName}, #{prizeNum}, #{activityCode}, #{enable}, #{factor}, #{addTime}, #{updateTime})
     </insert>
 
     <!-- 部分更新：AddTime 是创建时间，不允许通过更新接口改动 -->
@@ -31,11 +32,19 @@
             <if test="prizeCode != null">PrizeCode = #{prizeCode},</if>
             <if test="prizeName != null">PrizeName = #{prizeName},</if>
             <if test="prizeNum != null">PrizeNum = #{prizeNum},</if>
+            <if test="activityCode != null">ActivityCode = #{activityCode},</if>
             <if test="enable != null">Enable = #{enable},</if>
             <if test="factor != null">Factor = #{factor},</if>
             <if test="updateTime != null">UpdateTime = #{updateTime},</if>
         </set>
         WHERE Id = #{id}
+    </update>
+
+    <!-- 开奖占用一份：SQL 原子递减（应用层同奖品互斥之外再兜底防负数/防并超发），减到 0 由 Service 判断并禁用 -->
+    <update id="decreasePrizeNum">
+        UPDATE prize
+        SET PrizeNum = PrizeNum - 1, UpdateTime = #{updateTime}
+        WHERE Id = #{id} AND PrizeNum &gt; 0
     </update>
 
     <delete id="deleteById">
@@ -56,6 +65,10 @@
 
     <select id="selectByCode" resultMap="BaseResultMap">
         SELECT <include refid="Base_Column_List"/> FROM prize WHERE PrizeCode = #{prizeCode}
+    </select>
+
+    <select id="selectByActivityCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM prize WHERE ActivityCode = #{activityCode} ORDER BY Id DESC
     </select>
 
     <select id="countByCode" resultType="int">

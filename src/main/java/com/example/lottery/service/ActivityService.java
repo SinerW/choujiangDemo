@@ -2,7 +2,9 @@ package com.example.lottery.service;
 
 import com.example.lottery.common.CodeGenerator;
 import com.example.lottery.mapper.ActivityMapper;
+import com.example.lottery.mapper.PrizeMapper;
 import com.example.lottery.model.Activity;
+import com.example.lottery.model.Prize;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,8 @@ public class ActivityService {
     private static final String CODE_PREFIX = "ACT";
 
     private final ActivityMapper activityMapper;
+    /** 跨表取数直接用 PrizeMapper（ PrizeService 已反向依赖本类，Service 层互注入会成环，构造器注入启动失败） */
+    private final PrizeMapper prizeMapper;
 
     // ---------- CRUD ----------
 
@@ -134,6 +138,23 @@ public class ActivityService {
             throw new IllegalArgumentException("活动不存在，编码: " + code);
         }
         return activity;
+    }
+
+    /**
+     * 就地填充抽奖活动(ActivityType=2)绑定的奖品列表到 activity.prizes，其余类型不动（prizes 保持 null）。
+     * 实现说明：按 ActivityCode 反查 prize 表（ActivityService 注入的是 PrizeMapper，原因见字段注释），
+     * 不用 SQL JOIN——项目 Mapper 全部单表 SQL，保持风格一致，且该反查可被抽奖取奖品池等场景复用。
+     * 管理端活动量级小，逐活动反查的额外开销可忽略。
+     */
+    public void fillPrizes(List<Activity> activities) {
+        if (activities == null) {
+            return;
+        }
+        for (Activity activity : activities) {
+            if (activity.getActivityType() != null && activity.getActivityType() == Activity.TYPE_LOTTERY) {
+                activity.setPrizes(prizeMapper.selectByActivityCode(activity.getActivityCode()));
+            }
+        }
     }
 
     /**

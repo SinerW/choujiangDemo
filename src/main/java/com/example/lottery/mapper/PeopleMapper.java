@@ -25,7 +25,7 @@ public interface PeopleMapper {
     /** 全量列表 */
     List<People> selectAll();
 
-    /** 按员工类型查：0 员工 / 1 访客 */
+    /** 按员工类型查：0 员工 / 1 访客 / 2 老板 */
     List<People> selectByType(Integer peopleType);
 
     /** 按员工编码查（走 idx_1 索引） */

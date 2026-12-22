@@ -1,17 +1,21 @@
 package com.example.lottery.controller;
 
+import com.example.lottery.common.ActivityBoundException;
 import com.example.lottery.common.ApiResult;
 import com.example.lottery.model.Prize;
+import com.example.lottery.service.PrizeNumberService;
 import com.example.lottery.service.PrizeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 奖品管理 REST 接口（prize 表 CRUD）。
+ * 奖品管理 REST 接口（prize 表 CRUD + 绑定活动 + 抽奖人数构建）。
  * 安全约定：统一用 POST（参数不进 URL、PUT/DELETE 不经过网关/安全设备拦截），
- * 动作靠路径后缀区分：/list /{id} /code/{code} /{id}/update /{id}/delete。
+ * 动作靠路径后缀区分：/list /{id} /code/{code} /{id}/update /{id}/delete /bind /build/prizeNumber /begin/prize。
  * 鉴权约定同 PeopleController：管理端暂不校验（内网/开发期假定可信）。
  */
 @RestController
@@ -20,6 +24,8 @@ import java.util.List;
 public class PrizeController {
 
     private final PrizeService prizeService;
+    /** 抽奖人数构建（计票编排逻辑在 PrizeNumberService：PrizeService 不能注入 PrizeFactorService，会成环） */
+    private final PrizeNumberService prizeNumberService;
 
     /** 新增奖品（编码不传自动生成，启用状态不传默认启用） */
     @PostMapping
@@ -98,4 +104,71 @@ public class PrizeController {
             return ApiResult.fail(e.getMessage());
         }
     }
+
+    /**
+     * 绑定活动：把 activityCode 写到 prizeCode 对应奖品上。
+     * 成功返回 {prize, activity}；冲突（奖品已绑定其他活动）时 code=1，
+     * data 里带已绑定活动信息（区别于普通失败 data=null），前端直接展示占用方。
+     */
+    @PostMapping("/bind")
+    public ApiResult<Object> bind(@RequestParam String activityCode, @RequestParam String prizeCode) {
+        if (activityCode == null || activityCode.isEmpty()) {
+            return ApiResult.fail("活动编码不能为空");
+        }
+        if (prizeCode == null || prizeCode.isEmpty()) {
+            return ApiResult.fail("奖品编码不能为空");
+        }
+        try {
+            return ApiResult.ok(prizeService.bindActivity(prizeCode, activityCode));
+        } catch (IllegalArgumentException e) {
+            return ApiResult.fail(e.getMessage());
+        } catch (ActivityBoundException e) {
+            Map<String, Object> data = new HashMap<>();
+            data.put("activity", e.getActivity());
+            return new ApiResult<>(1, e.getMessage(), data);
+        }
+    }
+
+    /**
+     * 构建抽奖人数（进行中）：按奖项因子算活动人员票数（编排与计票逻辑见 PrizeNumberService）。
+     * 返回 {prize, factors, people, peopleVotes}，peopleVotes 为 peopleCode -> 票数。
+     * 防呆：奖品必须已绑定活动，且与传入 activityCode 一致（防前端传错编号算错数）。
+     */
+    @PostMapping("/build/prizeNumber")
+    public ApiResult<Object> buildPrizeNumber(@RequestParam String activityCode, @RequestParam String prizeCode) {
+        if (activityCode == null || activityCode.isEmpty()) {
+            return ApiResult.fail("活动编码不能为空");
+        }
+        if (prizeCode == null || prizeCode.isEmpty()) {
+            return ApiResult.fail("奖品编码不能为空");
+        }
+        try {
+            return ApiResult.ok(prizeNumberService.buildPrizeNumber(activityCode, prizeCode));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResult.fail(e.getMessage());   // IllegalStateException：同奖品与开奖/另一次构建互斥冲突
+        }
+    }
+
+    /**
+     * 开奖（多轮）：按奖品把启用分配记录（un_prize_people.Enable=true）的票号合并为号码池，
+     * 服务端随机滚动 3 秒，停下的号码即中奖票号；占用一份份数（prize.PrizeNum-1，减到 0 自动禁用奖品）、
+     * 回填中奖结果（中奖行置 Enable=false 退出后续轮次号码池）并 WS 定向推送中奖员工（PRIZE_WIN）。
+     * 注意：接口同步阻塞约 3 秒（滚动期），前端请求超时请设置 5 秒以上；
+     * 同奖品"构建/开奖"互斥，冲突调用直接失败（msg 该奖品正在分配或开奖中，请稍候）；
+     * PrizeNum<=0 或参与票号已抽完时直接失败（msg 该奖项已抽完 / 该奖项参与票号已抽完）；
+     * 中奖信息在返回值里（number/peopleCode/peopleName/round/prizeNum），大屏展示用返回值，员工小程序端收 WS 推送。
+     */
+    @PostMapping("/begin/prize")
+    public ApiResult<Object> beginPrize(@RequestParam String prizeCode) {
+        if (prizeCode == null || prizeCode.isEmpty()) {
+            return ApiResult.fail("奖品编码不能为空");
+        }
+        try {
+            return ApiResult.ok(prizeNumberService.beginPrize(prizeCode));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ApiResult.fail(e.getMessage());
+        }
+    }
+
+
 }

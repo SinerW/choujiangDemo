@@ -70,6 +70,12 @@ public class PrizeFactorService {
         if (patch.getEnable() != null) {
             factor.setEnable(patch.getEnable());
         }
+        if (patch.getFactorBusiness() != null) {
+            factor.setFactorBusiness(patch.getFactorBusiness());
+        }
+        if (patch.getFormActivityCode() != null) {
+            factor.setFormActivityCode(patch.getFormActivityCode());
+        }
         if (patch.getFactorContent() != null) {
             factor.setFactorContent(patch.getFactorContent());
         }

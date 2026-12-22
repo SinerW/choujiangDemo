@@ -1,7 +1,9 @@
 package com.example.lottery.service;
 
+import com.example.lottery.common.ActivityBoundException;
 import com.example.lottery.common.CodeGenerator;
 import com.example.lottery.mapper.PrizeMapper;
+import com.example.lottery.model.Activity;
 import com.example.lottery.model.Prize;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -9,11 +11,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 奖品服务：CRUD + 按 code/enable 查询。
- * 业务异常抛 IllegalArgumentException/IllegalStateException，由 controller 统一转 ApiResult.fail。
+ * 奖品服务：CRUD + 按 code/enable 查询 + 绑定活动。
+ * 业务异常抛 IllegalArgumentException/IllegalStateException，由 controller 统一转 ApiResult.fail；
+ * 绑定冲突因需携带已绑定活动信息，抛 ActivityBoundException（controller 单独捕获组装 data）。
  * 时间约定：AddTime 仅新增时写入，UpdateTime 在新增/更新时由本层刷新，控制器和前端都不碰。
  */
 @Slf4j
@@ -25,6 +30,7 @@ public class PrizeService {
     private static final String CODE_PREFIX = "PZ";
 
     private final PrizeMapper prizeMapper;
+    private final ActivityService activityService;
 
     // ---------- CRUD ----------
 
@@ -77,6 +83,28 @@ public class PrizeService {
         return prize;
     }
 
+    /**
+     * 开奖占用一份奖品（多轮开奖核心）：PrizeNum 原子递减 1，递减后归零（含 NULL 按 1 份的老数据口径）自动置
+     * Enable=false 标识奖项抽完。返回 true=本轮开出后已抽完（已禁用），false=仍有剩余份数。
+     * 同奖品并发由 PrizeNumberService 的 busyPrizes 互斥串行化，递减前读到的份数即真实值；
+     * SQL 层 PrizeNum > 0 条件兜底：返回 0 行说明已无剩余份数，抛业务异常（此时中奖结果不应落库）。
+     */
+    public boolean drawOne(String prizeCode) {
+        Prize prize = getByCode(prizeCode);
+        if (prizeMapper.decreasePrizeNum(prize.getId(), LocalDateTime.now()) == 0) {
+            throw new IllegalStateException("该奖项已抽完: " + prizeCode);
+        }
+        Integer num = prize.getPrizeNum();
+        boolean exhausted = (num == null || num <= 1);
+        if (exhausted) {
+            Prize disable = new Prize();
+            disable.setEnable(Boolean.FALSE);
+            update(prize.getId(), disable);   // 通用部分更新只覆盖 Enable/UpdateTime
+            log.info("[奖品] 份数抽完自动禁用 编码={}", prizeCode);
+        }
+        return exhausted;
+    }
+
     /** 删除 */
     public void delete(Long id) {
         getById(id);
@@ -110,5 +138,36 @@ public class PrizeService {
             throw new IllegalArgumentException("奖品不存在，编码: " + code);
         }
         return prize;
+    }
+
+    /**
+     * 绑定活动：把 activityCode 写到奖品记录上，同一奖品同一时间只挂一个活动。
+     * 校验顺序（失败快返回）：
+     * 1) 奖品不存在 -> IllegalArgumentException；
+     * 2) 目标活动不存在 -> IllegalArgumentException；
+     * 3) 已绑定其他活动 -> ActivityBoundException，携带已绑定活动信息供前端展示占用方；
+     * 4) 已绑定的就是同一活动 -> 幂等成功，不重复写库（前端重复提交/重试不报错）。
+     * 返回 {prize, activity} 复合结果，前端绑定成功后可直接展示活动名，无需二次查询。
+     */
+    public Map<String, Object> bindActivity(String prizeCode, String activityCode) {
+        Prize prize = getByCode(prizeCode);
+        Activity activity = activityService.getByCode(activityCode);
+        String boundCode = prize.getActivityCode();
+        if (!boundCode.equals("") && boundCode != null && !boundCode.equals(activityCode)) {
+            Activity boundActivity = activityService.getByCode(boundCode);
+            throw new ActivityBoundException(
+                    "该奖品已绑定活动[" + boundActivity.getActivityName() + "]，编码: " + boundCode,
+                    boundActivity);
+        }
+        if (boundCode == null || boundCode.equals("")) {
+            prize.setActivityCode(activityCode);
+            prize.setUpdateTime(LocalDateTime.now());
+            prizeMapper.updateById(prize);   // 部分更新仅覆盖 ActivityCode/UpdateTime，其余字段原值保留
+            log.info("[奖品] 绑定活动 编码={} -> 活动={}", prizeCode, activityCode);
+        }
+        Map<String, Object> result = new HashMap<>();
+        result.put("prize", prize);
+        result.put("activity", activity);
+        return result;
     }
 }

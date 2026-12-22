@@ -20,8 +20,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PeopleController {
 
-    /** 合法的员工类型取值：0 员工 / 1 访客 */
-    private static final List<Integer> VALID_TYPES = Arrays.asList(People.TYPE_STAFF, People.TYPE_VISITOR);
+    /** 合法的员工类型取值：0 员工 / 1 访客 / 2 老板 */
+    private static final List<Integer> VALID_TYPES = Arrays.asList(
+            People.TYPE_STAFF, People.TYPE_VISITOR, People.TYPE_BOSS);
     /** 合法的部门取值：0 研发 / 1 商务 / 2 财务 / 4 总经办 */
     private static final List<Integer> VALID_COMS = Arrays.asList(
             People.COM_RD, People.COM_BUSINESS, People.COM_FINANCE, People.COM_OFFICE);
@@ -35,7 +36,7 @@ public class PeopleController {
             return ApiResult.fail("员工姓名不能为空");
         }
         if (people.getPeopleType() != null && !VALID_TYPES.contains(people.getPeopleType())) {
-            return ApiResult.fail("员工类型非法，仅支持 0(员工)/1(访客)");
+            return ApiResult.fail("员工类型非法，仅支持 0(员工)/1(访客)/2(老板)");
         }
         if (people.getPeopleCom() != null && !VALID_COMS.contains(people.getPeopleCom())) {
             return ApiResult.fail("部门非法，仅支持 0(研发)/1(商务)/2(财务)/4(总经办)");
@@ -55,7 +56,7 @@ public class PeopleController {
                     : peopleService.listByType(Integer.valueOf(type));
             return ApiResult.ok(list);
         } catch (NumberFormatException e) {
-            return ApiResult.fail("type 参数需为数字：0(员工)/1(访客)");
+            return ApiResult.fail("type 参数需为数字：0(员工)/1(访客)/2(老板)");
         }
     }
 
@@ -93,7 +94,7 @@ public class PeopleController {
     @PostMapping("/{id}/update")
     public ApiResult<People> update(@PathVariable Long id, @RequestBody People patch) {
         if (patch.getPeopleType() != null && !VALID_TYPES.contains(patch.getPeopleType())) {
-            return ApiResult.fail("员工类型非法，仅支持 0(员工)/1(访客)");
+            return ApiResult.fail("员工类型非法，仅支持 0(员工)/1(访客)/2(老板)");
         }
         if (patch.getPeopleCom() != null && !VALID_COMS.contains(patch.getPeopleCom())) {
             return ApiResult.fail("部门非法，仅支持 0(研发)/1(商务)/2(财务)/4(总经办)");

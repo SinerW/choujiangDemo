@@ -34,7 +34,7 @@ public class ActivityController {
         }
     }
 
-    /** 活动列表：可按启用状态过滤，不传 enable 查全部 */
+    /** 活动列表：可按启用状态过滤，不传 enable 查全部；抽奖活动(ActivityType=2)附带绑定的奖品列表 prizes */
     @PostMapping("/list")
     public ApiResult<List<Activity>> list(@RequestParam(required = false) String enable) {
         Boolean enableFilter = null;
@@ -49,6 +49,7 @@ public class ActivityController {
         }
         List<Activity> list = (enableFilter == null) ? activityService.listAll()
                 : activityService.listByEnable(enableFilter,null);
+        activityService.fillPrizes(list);   // 抽奖活动反查 prize 填充 prizes，其余类型保持 null
         return ApiResult.ok(list);
     }
 

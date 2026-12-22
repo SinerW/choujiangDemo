@@ -12,16 +12,18 @@
         <result column="FactorName" property="factorName"/>
         <result column="FactorType" property="factorType"/>
         <result column="Enable" property="enable"/>
+        <result column="FactorBusiness" property="factorBusiness"/>
+        <result column="FormActivityCode" property="formActivityCode"/>
         <result column="FoctorContent" property="factorContent"/>
     </resultMap>
 
     <sql id="Base_Column_List">
-        Id, FactorCode, PrizeCode, FactorName, FactorType, Enable, FoctorContent
+        Id, FactorCode, PrizeCode, FactorName, FactorType, Enable, FactorBusiness, FormActivityCode, FoctorContent
     </sql>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO prize_factor (FactorCode, PrizeCode, FactorName, FactorType, Enable, FoctorContent)
-        VALUES (#{factorCode}, #{prizeCode}, #{factorName}, #{factorType}, #{enable}, #{factorContent})
+        INSERT INTO prize_factor (FactorCode, PrizeCode, FactorName, FactorType, Enable, FactorBusiness, FormActivityCode, FoctorContent)
+        VALUES (#{factorCode}, #{prizeCode}, #{factorName}, #{factorType}, #{enable}, #{factorBusiness}, #{formActivityCode}, #{factorContent})
     </insert>
 
     <!-- 部分更新：PrizeCode 是关联键，不支持更新换绑（换绑走删除+重新创建）；本表无时间列 -->
@@ -32,6 +34,8 @@
             <if test="factorName != null">FactorName = #{factorName},</if>
             <if test="factorType != null">FactorType = #{factorType},</if>
             <if test="enable != null">Enable = #{enable},</if>
+            <if test="factorBusiness != null">FactorBusiness = #{factorBusiness},</if>
+            <if test="formActivityCode != null">FormActivityCode = #{formActivityCode},</if>
             <if test="factorContent != null">FoctorContent = #{factorContent},</if>
         </set>
         WHERE Id = #{id}

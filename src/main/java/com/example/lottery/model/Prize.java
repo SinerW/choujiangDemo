@@ -25,6 +25,9 @@ public class Prize {
     /** 奖品数量，列 PrizeNum */
     private Integer prizeNum;
 
+    /** 绑定的活动编码，列 ActivityCode（可空=未绑定；同一奖品同一时间只挂在一个活动下，改绑需业务层冲突检查） */
+    private String activityCode;
+
     /** 是否启用：true 启用 / false 禁用，列 Enable（bit(1)，MyBatis 自动映射 Boolean） */
     private Boolean enable;
 

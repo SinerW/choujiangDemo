@@ -34,12 +34,15 @@
 | `factorName` | string | 因子名称（**新增必填**） |
 | `factorType` | number | 因子类型：`0` 时间类型 / `1` 数字类型（可空，传了必须是 0 或 1） |
 | `enable` | boolean | 是否启用：`true` 启用 / `false` 禁用（**新增不传默认 `true`**） |
+| `factorBusiness` | string | 因子业务（可空）：`"START"`=入职时间 / `"All"`=总票数 / `"PEOPLE"`=个人得票数，决定人数构建（buildPrizeNumber）时取哪类数据 |
+| `formActivityCode` | string | 因子来源活动编码（可空）：`factorBusiness` 取投票类数据（All/PEOPLE）时关联的问卷活动编码 |
 | `factorContent` | string | 因子占比：使用 `||` 分割、按梯度排列（如 `"30||40||30"`；可空；段语义随因子类型而定，后端暂只校验每段非空） |
 
 ### 字段说明
 
 - **本表没有时间字段**（DDL 无 AddTime/UpdateTime 列），返回数据里不存在 `addTime`/`updateTime`
-- 列名 `FoctorContent` 是建表时的拼写笔误，**仅存在于数据库层**；接口字段名统一是 `factorContent`，前端无感知
+- 列名 `FoctorContent` 是建表时的拼写笔误，**仅存在于数据库层**；接口字段名统一是 `factorContent`，前端无感知（`FormActivityCode` 的 Form 同理，接口字段名是 `formActivityCode`）
+- `factorBusiness` / `formActivityCode` 后端仅做透传存储，不校验取值；消费语义在人数构建逻辑（`buildPrizeNumber`）中落地：`All`/`PEOPLE` 依赖 `formActivityCode` 关联的问卷投票数据，`START` 取入职时间
 - 同一奖品可配多条因子，不做名称防重
 
 ---
@@ -142,4 +145,4 @@
 3. 按奖品查因子接口查不到时返回**空数组 `[]`** 且 `code: 0`，不算错误。
 4. `enable` 是布尔值不是数字；`factorType` 是数字 0/1 不是字符串。
 5. 错误处理统一按 `code !== 0` 处理，`msg` 可直接 toast 给用户。
-6. 因子当前仅做**配置管理**，抽奖流程如何消费 `factorType`/`factorContent`（梯度占比、时间窗等）待后续接入，消费语义确定前请勿在前端硬编码占比含义。
+6. 因子的消费入口是「构建抽奖人数」接口（`PrizeController` 的 `buildPrizeNumber`）：按 `factorBusiness`（START/All/PEOPLE）取数、按 `factorContent` 梯度加票；前端配置时 `factorBusiness` 三选一，占比梯度含义勿在前端硬编码。

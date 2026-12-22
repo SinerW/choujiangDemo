@@ -35,6 +35,7 @@
 | `enable` | boolean | 是否启用：`true` 启用 / `false` 禁用（**新增不传默认 `true`**） |
 | `activityType` | number | 活动类型：`0` 普通活动 / `1` 问卷活动 / `2` 抽奖活动（可传可不传，不传为空） |
 | `auto` | boolean | 开奖方式：`true` 自动 / `false` 手动（**新增不传默认 `false`**） |
+| `prizes` | array | 绑定的奖品列表（**后端组装，前端只读，不传**）：仅活动列表接口对 `activityType = 2` 的抽奖活动填充，元素为完整 Prize 对象（字段见 PrizeApi.md），普通/问卷活动该字段为 `null` |
 
 ### 字段格式约定
 
@@ -104,7 +105,49 @@
 
 - 示例：`POST /api/admin/activity/list?enable=true` 或 `POST /api/admin/activity/list`
 - 传了 `true`/`false` 以外的值会返回 `code: 1`，msg 为 `enable 参数需为 true/false`
-- **返回**：`data` 为 Activity 数组（按 id 倒序，新活动在前）
+- **返回**：`data` 为 Activity 数组（按 id 倒序，新活动在前）；**抽奖活动（`activityType = 2`）会附带 `prizes` 数组**（该活动绑定的全部奖品，按 id 倒序；奖品被哪个活动占用由 PrizeApi.md 的「绑定活动」接口维护），普通/问卷活动 `prizes` 为 `null`
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    {
+      "id": 3,
+      "activityCode": "ACT20261213100000X8K2",
+      "activityName": "2026年会抽奖",
+      "beginTime": "2026-12-20T18:00:00",
+      "endTime": "2026-12-20T21:00:00",
+      "enable": true,
+      "activityType": 2,
+      "auto": false,
+      "prizes": [
+        {
+          "id": 1,
+          "prizeCode": "PZ20261211143025K7M3",
+          "prizeName": "蓝牙耳机",
+          "prizeNum": 5,
+          "activityCode": "ACT20261213100000X8K2",
+          "enable": true,
+          "addTime": "2026-12-11T14:30:25",
+          "updateTime": "2026-12-11T14:30:25"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "activityCode": "ACT20261213100001X9K3",
+      "activityName": "问卷调查",
+      "beginTime": null,
+      "endTime": null,
+      "enable": true,
+      "activityType": 1,
+      "auto": false,
+      "prizes": null
+    }
+  ]
+}
+```
 
 ---
 
@@ -163,3 +206,4 @@
 4. 错误处理统一按 `code !== 0` 处理，`msg` 可直接 toast 给用户。
 5. `enable`/`auto` 是布尔值不是数字；时间字段是 ISO 字符串带 `T`。
 6. 新增请求**不传** `activityCode` 即可拿到自动编码；传 `id`、改时间窗口均以后端校验结果为准。
+7. `prizes` 只在活动列表接口对抽奖活动返回，其他接口（详情/按编码查/更新）**不带**该字段；活动与奖品的绑定/解绑走 PrizeApi.md 的「绑定活动」接口，本模块不提供修改入口。

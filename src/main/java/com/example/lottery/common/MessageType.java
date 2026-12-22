@@ -16,5 +16,9 @@ public enum MessageType {
     /** 问卷开题：广播，data = {activityCode, problemCode, problemName, problemNo, problemNum}，小程序收到后提示用户并引导答题 */
     PROBLEM_START,
     /** 问卷个人得票：定向推送，data = {problemCode, peopleCode, rankCount, resultCount, votes[]}，题目关闭统计后逐人推送 */
-    PROBLEM_RESULT
+    PROBLEM_RESULT,
+    /** 奖项票号分配：定向推送，data = {activityCode, prizeCode, prizeName, numbers[]}，构建抽奖人数后逐人推送自己分到的票号（区别于 ASSIGN：按奖品维度、一人多号） */
+    PRIZE_ASSIGN,
+    /** 奖项开奖：定向推送，data = {activityCode, prizeCode, prizeName, number, peopleCode}，开奖后推送给中奖员工 */
+    PRIZE_WIN
 }

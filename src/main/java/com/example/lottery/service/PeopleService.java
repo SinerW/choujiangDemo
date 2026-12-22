@@ -11,8 +11,9 @@ import org.springframework.util.StringUtils;
 import java.util.List;
 
 /**
- * 员工/访客服务：CRUD + 按 code/openId/type 查询。
+ * 人员服务（员工/访客/老板）：CRUD + 按 code/openId/type 查询。
  * 业务异常抛 IllegalArgumentException/IllegalStateException，由 controller 统一转 ApiResult.fail。
+ * 类型只影响编码前缀与日志描述，签到/票号分配/开奖等抽奖链路不感知类型。
  */
 @Slf4j
 @Service
@@ -23,11 +24,10 @@ public class PeopleService {
 
     // ---------- CRUD ----------
 
-    /** 新增：编码未传则自动生成（访客 VST / 员工 EMP），生成后仍走防重校验兜底 */
+    /** 新增：编码未传则自动生成（员工 EMP / 访客 VST / 老板 BOSS），生成后仍走防重校验兜底 */
     public People create(People people) {
         if (!StringUtils.hasText(people.getPeopleCode())) {
-            String prefix = Integer.valueOf(People.TYPE_VISITOR).equals(people.getPeopleType()) ? "VST" : "EMP";
-            people.setPeopleCode(CodeGenerator.generate(prefix));
+            people.setPeopleCode(CodeGenerator.generate(codePrefix(people.getPeopleType())));
         }
         if (peopleMapper.countByCode(people.getPeopleCode()) > 0) {
             throw new IllegalStateException("员工编码已存在: " + people.getPeopleCode());
@@ -84,7 +84,7 @@ public class PeopleService {
         return peopleMapper.selectAll();
     }
 
-    /** 按员工类型查：0 员工 / 1 访客 */
+    /** 按员工类型查：0 员工 / 1 访客 / 2 老板 */
     public List<People> listByType(Integer type) {
         return peopleMapper.selectByType(type);
     }
@@ -127,7 +127,22 @@ public class PeopleService {
 
     /** 日志描述：姓名(类型) */
     private String describe(People people) {
-        String typeName = Integer.valueOf(People.TYPE_VISITOR).equals(people.getPeopleType()) ? "访客" : "员工";
-        return people.getPeopleName() + "(" + typeName + ")";
+        return people.getPeopleName() + "(" + typeName(people.getPeopleType()) + ")";
+    }
+
+    /** 类型 -> 中文名：0 员工 / 1 访客 / 2 老板（null/未知兜底员工，与历史口径一致） */
+    private String typeName(Integer peopleType) {
+        if (Integer.valueOf(People.TYPE_BOSS).equals(peopleType)) {
+            return "老板";
+        }
+        return Integer.valueOf(People.TYPE_VISITOR).equals(peopleType) ? "访客" : "员工";
+    }
+
+    /** 类型 -> 自动编码前缀：0 员工 EMP / 1 访客 VST / 2 老板 BOSS（null/未知兜底 EMP，与历史口径一致） */
+    private String codePrefix(Integer peopleType) {
+        if (Integer.valueOf(People.TYPE_BOSS).equals(peopleType)) {
+            return "BOSS";
+        }
+        return Integer.valueOf(People.TYPE_VISITOR).equals(peopleType) ? "VST" : "EMP";
     }
 }

@@ -32,6 +32,12 @@ public class PrizeFactor {
     /** 是否启用：true 启用 / false 禁用，列 Enable（bit(1)，DDL 默认 1，应用层新增未传时默认 true） */
     private Boolean enable;
 
+    /** 因子业务，列 FactorBusiness（可空；"START"=入职时间 / "All"=总票数 / "PEOPLE"=个人得票数，取值常量后续随人数构建逻辑补充） */
+    private String factorBusiness;
+
+    /** 因子来源活动编码，列 FormActivityCode（可空；列名按原始 DDL 的 Form 拼写映射，勿改，同 FoctorContent 先例） */
+    private String formActivityCode;
+
     /** 因子占比，列 FoctorContent（varchar：使用 || 分割、按梯度排列；段语义随因子类型而定，暂只做非空段校验） */
     private String factorContent;
 }

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.lottery.mapper.UnPrizePeopleMapper">
+
+    <!-- un_prize_people 表列名为 PascalCase，与驼峰属性不一致，必须用 resultMap 显式映射 -->
+    <resultMap id="BaseResultMap" type="UnPrizePeople">
+        <id column="Id" property="id"/>
+        <result column="PrizeCode" property="prizeCode"/>
+        <result column="PeopleCode" property="peopleCode"/>
+        <result column="ActivityCode" property="activityCode"/>
+        <result column="PrizeNumber" property="prizeNumber"/>
+        <result column="WinPrize" property="winPrize"/>
+        <result column="WinNumber" property="winNumber"/>
+        <result column="WinRound" property="winRound"/>
+        <result column="Enable" property="enable"/>
+        <result column="AddTime" property="addTime"/>
+        <result column="UpdateTime" property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        Id, PrizeCode, PeopleCode, ActivityCode, PrizeNumber, WinPrize, WinNumber, WinRound, Enable, AddTime, UpdateTime
+    </sql>
+
+    <!-- 分配阶段只写这些列：WinPrize/WinNumber 留空（NULL=未开奖），UpdateTime 留给开奖回填时刷新 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO un_prize_people (PrizeCode, PeopleCode, ActivityCode, PrizeNumber, Enable, AddTime)
+        VALUES (#{prizeCode}, #{peopleCode}, #{activityCode}, #{prizeNumber}, #{enable}, #{addTime})
+    </insert>
+
+    <!-- 重复构建清旧分配：只删未中奖行（WinPrize 为 NULL 未开奖 / b'0' 已标未中奖），
+         历史中奖行（WinPrize=b'1'）保留——多轮开奖下重建不得抹掉已开出的中奖记录 -->
+    <delete id="deleteNotWinByActivityAndPrize">
+        DELETE FROM un_prize_people
+        WHERE ActivityCode = #{activityCode} AND PrizeCode = #{prizeCode}
+          AND (WinPrize IS NULL OR WinPrize = b'0')
+    </delete>
+
+    <!-- 部分更新：开奖回填用——中奖行置 WinPrize/WinNumber/WinRound 并置 Enable=false（票号退出后续轮次号码池） -->
+    <update id="updateById">
+        UPDATE un_prize_people
+        <set>
+            <if test="winPrize != null">WinPrize = #{winPrize},</if>
+            <if test="winNumber != null">WinNumber = #{winNumber},</if>
+            <if test="winRound != null">WinRound = #{winRound},</if>
+            <if test="enable != null">Enable = #{enable},</if>
+            <if test="updateTime != null">UpdateTime = #{updateTime},</if>
+        </set>
+        WHERE Id = #{id}
+    </update>
+
+    <!-- 开奖后批量标记未中奖：只标开奖时实际参与（Enable=1）且尚无中奖状态（WinPrize IS NULL）的行，
+         中奖行（true，先回填再执行本句自然被排除）与被禁用未参与的行（Enable=0）都不动；WinNumber 不写保持 NULL -->
+    <update id="markNotWinByPrize">
+        UPDATE un_prize_people
+        SET WinPrize = b'0', UpdateTime = #{updateTime}
+        WHERE PrizeCode = #{prizeCode} AND WinPrize IS NULL AND Enable = b'1'
+    </update>
+
+    <select id="selectByPrize" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM un_prize_people
+        WHERE PrizeCode = #{prizeCode}
+        <if test="enable != null">AND Enable = #{enable}</if>
+        ORDER BY Id DESC
+    </select>
+
+    <!-- /my、/my/history 联表查询共用：分配行 + 奖品展示字段（PrizeName/PrizeNum/PrizeEnable）。
+         LEFT JOIN 奖品缺失（脏数据）时不吞参与行；prize.Enable 别名 PrizeEnable 防与 u.Enable 列冲突。
+         /my 过滤：仅启用（u.Enable=1）、自己未中奖（u.WinNumber IS NULL）且所属奖品未抽完（p.Enable 为 1 或缺失）的行；
+         /my/history 过滤：中奖行 ∪ 已结束奖项的未中奖行——两接口互斥不重叠，中奖行也可走 PRIZE_WIN 推送 -->
+    <resultMap id="DetailResultMap" type="UnPrizePeopleDetail" extends="BaseResultMap">
+        <result column="PrizeName" property="prizeName"/>
+        <result column="PrizeNum" property="prizeNum"/>
+        <result column="PrizeEnable" property="prizeEnable"/>
+    </resultMap>
+
+    <select id="selectByPeopleCode" resultMap="DetailResultMap">
+        SELECT
+            u.Id, u.PrizeCode, u.PeopleCode, u.ActivityCode, u.PrizeNumber,
+            u.WinPrize, u.WinNumber, u.WinRound, u.Enable, u.AddTime, u.UpdateTime,
+            p.PrizeName, p.PrizeNum, p.Enable AS PrizeEnable
+        FROM un_prize_people u
+        LEFT JOIN prize p ON p.PrizeCode = u.PrizeCode
+        WHERE u.PeopleCode = #{peopleCode}
+          AND u.Enable = b'1'
+          AND u.WinNumber IS NULL
+          AND (p.Enable IS NULL OR p.Enable = b'1')
+        ORDER BY u.Id DESC
+    </select>
+
+    <!-- /my/history 联表查询：已定局的参与记录 + 奖品展示字段（映射复用 DetailResultMap）。
+         范围 = 中奖行（u.WinNumber 非空，含多轮开奖中途已开出的中奖，行已置 Enable=false）
+             ∪ 已结束奖项的未中奖行（奖品已抽完/停用 p.Enable=0，自己 u.WinNumber 仍为空），
+         与 /my（进行中票号）互斥不重叠；同一奖项多轮中奖一人多行，按最近动态倒序 -->
+    <select id="selectHistoryByPeopleCode" resultMap="DetailResultMap">
+        SELECT
+            u.Id, u.PrizeCode, u.PeopleCode, u.ActivityCode, u.PrizeNumber,
+            u.WinPrize, u.WinNumber, u.WinRound, u.Enable, u.AddTime, u.UpdateTime,
+            p.PrizeName, p.PrizeNum, p.Enable AS PrizeEnable
+        FROM un_prize_people u
+        LEFT JOIN prize p ON p.PrizeCode = u.PrizeCode
+        WHERE u.PeopleCode = #{peopleCode}
+          AND (u.WinNumber IS NOT NULL OR p.Enable = b'0')
+        ORDER BY u.UpdateTime DESC
+    </select>
+</mapper>

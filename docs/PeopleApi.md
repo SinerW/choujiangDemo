@@ -30,7 +30,7 @@
 | `id` | number | 主键 |
 | `peopleCode` | string | 员工编码（唯一，有索引；新增不传时后端自动生成） |
 | `peopleName` | string | 员工姓名（新增必填） |
-| `peopleType` | number | 员工类型：`0` 员工 / `1` 访客 |
+| `peopleType` | number | 员工类型：`0` 员工 / `1` 访客 / `2` 老板 |
 | `peopleCom` | number | 部门：`0` 研发部 / `1` 商务部 / `2` 财务部门 / `4` 总经办（注意没有 3） |
 | `peopleOpenId` | string | 小程序 openId（登录态关联字段，一般由后端绑定，前端管理页可不传） |
 
@@ -42,6 +42,7 @@
 |---|---|
 | 0 | 员工 |
 | 1 | 访客 |
+| 2 | 老板 |
 
 **peopleCom**
 
@@ -73,8 +74,8 @@
 
 - **校验规则**（不通过返回 `code: 1`）：
   - `peopleName` 必填
-  - `peopleCode` 可不传，**不传时后端自动生成**（员工前缀 `EMP`、访客前缀 `VST`，格式如 `EMP20261211143025K7M3`）
-  - `peopleType` 可传，传了必须是 0/1
+  - `peopleCode` 可不传，**不传时后端自动生成**（员工前缀 `EMP`、访客前缀 `VST`、老板前缀 `BOSS`，格式如 `EMP20261211143025K7M3`）
+  - `peopleType` 可传，传了必须是 0/1/2
   - `peopleCom` 可传，传了必须是 0/1/2/4
   - 员工编码重复会失败（后端校验）
 - **返回**：`data` 为新增成功后的完整 People 对象（含 id）
@@ -96,7 +97,7 @@
 
 | 参数 | 必填 | 说明 |
 |---|---|---|
-| `type` | 否 | 0=只查员工，1=只查访客；不传查全部 |
+| `type` | 否 | 0=只查员工，1=只查访客，2=只查老板；不传查全部 |
 
 - 示例：`POST /api/admin/people/list?type=0` 或 `POST /api/admin/people/list`
 - **返回**：`data` 为 People 数组

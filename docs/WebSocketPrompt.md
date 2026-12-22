@@ -50,8 +50,10 @@
 | `DRAW_RESULT` | 服务端 → 客户端 | 广播：中奖结果 | `{"number": "007", "openid": "...", "roundNo": 2}`，据此高亮 |
 | `PROBLEM_START` | 服务端 → 客户端 | 广播：问卷开题 | `{"activityCode": "...", "problemCode": "...", "problemName": "题干", "problemNo": 1, "problemNum": 4}` |
 | `PROBLEM_RESULT` | 服务端 → 客户端 | 定向推送：个人得票（题目关闭统计后，按人逐个推送，各自数据不同） | `{"problemCode": "...", "peopleCode": "...", "rankCount": 3, "resultCount": "2||1||0", "votes": [2, 1, 0]}` |
+| `PRIZE_ASSIGN` | 服务端 → 客户端 | 定向推送：奖项票号分配（管理端"构建抽奖人数"后逐人推送，各自数据不同） | `{"activityCode": "...", "prizeCode": "...", "prizeName": "一等奖", "numbers": ["12", "5", "33"]}` |
+| `PRIZE_WIN` | 服务端 → 客户端 | 定向推送：开奖结果（仅中奖员工本人收到） | `{"activityCode": "...", "prizeCode": "...", "prizeName": "一等奖", "number": "33", "peopleCode": "EMP001"}` |
 
-`awardId` 仅抽奖类消息有值，`PROBLEM_START` 里恒为 `null`，忽略即可。
+`awardId` 仅旧抽奖流程（DRAW_START/ASSIGN/DRAW_RESULT）有值，`PROBLEM_START`/`PROBLEM_RESULT`/`PRIZE_ASSIGN`/`PRIZE_WIN` 里恒为 `null`，忽略即可。
 
 ## 5. 必须实现的行为
 
@@ -62,6 +64,7 @@
 5. **订阅退订**：页面 `onLoad` 订阅、`onUnload` 退订，防止重复回调与内存泄漏；
 6. **跳转**：收到 `PROBLEM_START` → toast `problemName` → `wx.navigateTo` 携带 `activityCode` + `problemCode` 进答题页；
 7. **去重**：服务端会在连接建立（含断线重连）后自动补发"当前题"的 `PROBLEM_START`，客户端按 `problemCode` 去重——已展示或已作答的题不再重复提示。
+8. **票号覆盖**：同一奖品重复"构建抽奖人数"会推送新的 `PRIZE_ASSIGN`（票号全变），客户端**以最后一次为准做覆盖展示，不要累加**历史票号（服务端同连接推送有序，按到达顺序覆盖即可）；`/my` 查询返回的始终是最新分配。
 
 ## 6. 补发与掉线补偿
 
@@ -71,6 +74,7 @@
 - **客户端去重**：重连会触发补发，按 `problemCode` 去重，避免重复打扰；
 - **REST 兜底**：答题页 `onLoad` 时仍可主动调 `POST /api/admin/unActivityProblem/activity/{activityCode}` 拉题（按 `problemNo` 升序，空数组不算错误），与补发形成双保险；
 - 后端关闭问卷（`close/{活动编码}`）后不再补发。
+- **票号推送不做补发**：`PRIZE_ASSIGN` 只在管理端"构建抽奖人数"时推一次，晚进/掉线的用户通过 REST 兜底 `POST /api/admin/unPrizePeople/my`（body `{ "openid": "..." }`）拉自己的票号，详见《UnPrizePeopleApi.md》。
 
 全部管理端接口约定见《UnActivityProblemApi.md》，均为 POST。
 
@@ -180,6 +184,18 @@ Page({
       wx.navigateTo({ url: `/pages/survey/result?problemCode=${data.problemCode}` })
     })
 
+    // 订阅奖项票号分配（管理端"构建抽奖人数"后服务端逐人定向推送，无需主动查询）
+    this.unsubAssign = socket.on('PRIZE_ASSIGN', (data) => {
+      // data = {activityCode, prizeCode, prizeName, numbers}
+      wx.showToast({ title: `${data.prizeName}：分到 ${data.numbers.length} 个票号`, icon: 'none' })
+    })
+
+    // 订阅开奖结果（只有中奖员工本人会收到）
+    this.unsubWin = socket.on('PRIZE_WIN', (data) => {
+      // data = {activityCode, prizeCode, prizeName, number, peopleCode}
+      wx.showToast({ title: `恭喜中奖！${data.prizeName} 中奖票号 ${data.number}`, icon: 'none' })
+    })
+
     socket.init({
       url: 'ws://localhost:8080/ws',   // 正式环境换 wss:// 并配置合法域名
       login: () => this.doLogin()      // 返回 Promise<token>
@@ -189,6 +205,8 @@ Page({
   onUnload() {
     this.unsub && this.unsub()
     this.unsubResult && this.unsubResult()
+    this.unsubAssign && this.unsubAssign()
+    this.unsubWin && this.unsubWin()
   },
 
   doLogin() {
@@ -220,4 +238,7 @@ Page({
 - [ ] 掉线期间错过推送的用户，进答题页时能通过 REST 拉到题目
 - [ ] 推送后才连接（模拟晚登录用户）能自动收到当前题 `PROBLEM_START` 补发；重连时已答过的题不重复提示（去重生效）
 - [ ] 后端关闭问卷后，新连接用户不再收到补发
+- [ ] 管理端调「构建抽奖人数」后，在线用户收到各自 `PRIZE_ASSIGN`，numbers 数量与自身票数一致、全局票号无重复
+- [ ] 掉线/晚进用户可通过 `POST /api/admin/unPrizePeople/my` 拉到与推送一致的票号
+- [ ] 管理端调「开奖」（约 3 秒返回）后，中奖员工本人收到 `PRIZE_WIN`，number 与接口返回的中奖票号一致
 - [ ] 页面反复进出不产生重复回调（订阅已退订）
