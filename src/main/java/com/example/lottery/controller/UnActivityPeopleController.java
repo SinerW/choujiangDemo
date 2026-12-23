@@ -64,10 +64,11 @@ public class UnActivityPeopleController {
         return ApiResult.ok(list);
     }
 
-    /** 按活动编码查参与人列表（关联表最常用查询）；sign 可选：true 已签到 / false 未签到，不传查全部 */
+    /** 按活动编码查参与人列表（关联表最常用查询）；sign 可选：true 已签到 / false 未签到；enable 可选：true 启用 / false 禁用；均不传查全部 */
     @PostMapping("/activity/{code}")
     public ApiResult<List<UnActivityPeople>> byActivity(@PathVariable String code,
-                                                        @RequestParam(required = false) String sign) {
+                                                        @RequestParam(required = false) String sign,
+                                                        @RequestParam(required = false) String enable) {
         Boolean signFilter = null;
         if (sign != null) {
             if ("true".equalsIgnoreCase(sign)) {
@@ -78,7 +79,17 @@ public class UnActivityPeopleController {
                 return ApiResult.fail("sign 参数需为 true/false");
             }
         }
-        return ApiResult.ok(unActivityPeopleService.listByActivity(code, signFilter));
+        Boolean enableFilter = null;
+        if (enable != null) {
+            if ("true".equalsIgnoreCase(enable)) {
+                enableFilter = Boolean.TRUE;
+            } else if ("false".equalsIgnoreCase(enable)) {
+                enableFilter = Boolean.FALSE;
+            } else {
+                return ApiResult.fail("enable 参数需为 true/false");
+            }
+        }
+        return ApiResult.ok(unActivityPeopleService.listByActivity(code, signFilter, enableFilter));
     }
 
     /** 按员工编码查参与的活动列表 */

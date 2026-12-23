@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -35,10 +36,13 @@ import java.util.stream.Collectors;
  *   1. calcVotes(活动编码)：活动关闭时统计全活动各题，只算预览返回，不落库；
  *   2. calcAndSaveByProblem(问题编码)：单题被禁用（=关闭本题）时统计并落库 un_people_problem_result，
  *      以活动关联员工名单为基准行（0 票也落库），先清旧行再写入，重算幂等；
- *   3. rankWinners(问题编码)：大屏看板，每名次取得票最多员工（前名次获胜者后续名次排除）；
+ *   3. rankWinners(问题编码)：大屏看板，每名次的获胜员工（并列制：同票并列当选、同名次多条，
+ *      获胜者含并列后续名次排除）；
  *   4. peopleVotes(问题编码, 员工编码)：单员工在本题各名次的得票数（0 票也返回）；
  *   5. pushResultToOnlineUsers(问题编码, 得票行)：题目关闭统计落库后，按 openId 反查人员，
- *      把个人得票通过 WebSocket（PROBLEM_RESULT）定向推送给在线的活动成员。
+ *      把个人得票通过 WebSocket（PROBLEM_RESULT）定向推送给在线的活动成员；
+ *   6. peopleVotesByOpenId(问题编码, openId)：小程序进结果页主动查询个人得票（openId 反查人员），
+ *      与 peopleVotes 同源同结构；个人结果以客户端查询为准，WS 推送（PROBLEM_RESULT）仅作在线即时提示。
  *   3/4 优先读落库结果，未落库（题目未禁用/仅活动级关闭）时实时计算，不写库。
  */
 @Slf4j
@@ -86,7 +90,7 @@ public class UnPeopleProblemResultService {
 
         // 活动关联名单为基准（ActivityCode+PeopleCode 组合防重保证不重复，这里仍用 Set 兜底）
         Set<String> rosterCodes = new LinkedHashSet<>();
-        for (UnActivityPeople link : unActivityPeopleService.listByActivity(problem.getActivityCode(), null)) {
+        for (UnActivityPeople link : unActivityPeopleService.listByActivity(problem.getActivityCode(), null, null)) {   // enable=null：禁用人员不剔除，历史票统计口径不变
             rosterCodes.add(link.getPeopleCode());
         }
         // 全量行键 = 名单 ∪ 得票编码；得票但不在名单的按脏数据告警
@@ -128,12 +132,12 @@ public class UnPeopleProblemResultService {
     // ---------- 看板 / 单人统计（优先读落库结果，未落库实时算） ----------
 
     /**
-     * 大屏看板：本题每个名次取得票最多的员工。
-     * 排除规则：前一名次的获胜者在后续所有名次中不再参选（每人最多占一个名次）；
-     * 同票按员工编码字典序取第一（与 calcVotes 行序约定一致）；
-     * 某名次剩余候选全部 0 票时该名次无人获奖（peopleCode 返回 null）。
+     * 大屏看板：本题每个名次的获胜员工（并列制）。
+     * 并列规则：某名次位次上得票并列最高的所有员工共同当选（winners 同名次返回多条、rank 重复，按编码字典序排列）；
+     * 排除规则：名次获胜者（含并列）在后续所有名次中不再参选（每人最多占一个名次）；
+     * 某名次剩余候选全部 0 票时该名次无人获奖（peopleCode 返回 null，占位保持形态稳定）。
      *
-     * @return {problemCode, rankCount, winners: [{rank, peopleCode(可 null), votes}]}
+     * @return {problemCode, rankCount, winners: [{rank, peopleCode(可 null), votes}]}，同名次可能多条
      */
     public Map<String, Object> rankWinners(String problemCode) {
         UnActivityProblem problem = unActivityProblemService.getByCode(problemCode);
@@ -145,27 +149,32 @@ public class UnPeopleProblemResultService {
         for (UnPeopleProblemResult row : rows) {
             tallies.put(row.getPeopleCode(), pad(parseCounts(row.getResultCount()), rankCount));
         }
-        // 候选按编码字典序遍历：严格大于才替换，同票时字典序靠前者当选
         TreeSet<String> remaining = new TreeSet<>(tallies.keySet());
         List<Map<String, Object>> winners = new ArrayList<>();
         for (int rank = 1; rank <= rankCount; rank++) {
-            String best = null;
             int bestVotes = 0;
             for (String code : remaining) {
-                int votes = tallies.get(code)[rank - 1];
-                if (votes > bestVotes) {    // 全 0 时 best 恒为 null，该名次无人获奖
-                    best = code;
-                    bestVotes = votes;
+                bestVotes = Math.max(bestVotes, tallies.get(code)[rank - 1]);
+            }
+            List<String> tied = new ArrayList<>();
+            if (bestVotes > 0) {
+                // TreeSet 字典序遍历：并列当选顺序确定（与落库行序的同票规则一致）
+                for (String code : remaining) {
+                    if (tallies.get(code)[rank - 1] == bestVotes) {
+                        tied.add(code);
+                    }
                 }
+                remaining.removeAll(tied);  // 并列当选者后续名次不再参选
             }
-            if (best != null) {
-                remaining.remove(best);     // 获胜者后续名次不再参选
+            // 全 0 名次无人获奖，null 占位保持每名次至少一条、前端按 rank 分组渲染
+            List<String> ranked = tied.isEmpty() ? Collections.<String>singletonList(null) : tied;
+            for (String code : ranked) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("rank", rank);
+                item.put("peopleCode", code);
+                item.put("votes", bestVotes);
+                winners.add(item);
             }
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("rank", rank);
-            item.put("peopleCode", best);
-            item.put("votes", bestVotes);
-            winners.add(item);
         }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("problemCode", problemCode);
@@ -221,6 +230,17 @@ public class UnPeopleProblemResultService {
         log.info("[问卷票数] 个人得票推送 问题={} 在线 {} 人，推送 {} 人（离线者 REST 兜底）",
                 problemCode, webSocketSessionRegistry.onlineCount(), sent);
         return sent;
+    }
+
+    /**
+     * 单人统计（小程序进结果页主动查询用）：按登录态 openId 反查人员，返回本人本题各名次得票。
+     * 与 peopleVotes(问题编码, 员工编码) 同源同结构（0 票也返回全 0），仅身份入口不同——
+     * 小程序端持有 openId 不持有 peopleCode，由后端反查（同 UnPrizePeopleService.listByOpenId 惯例）。
+     * 个人结果的获取以客户端查询为准；题目关闭后的 PROBLEM_RESULT 推送仅是在线即时提示，不承担数据送达职责。
+     */
+    public Map<String, Object> peopleVotesByOpenId(String problemCode, String openId) {
+        People people = peopleService.getByOpenId(openId);   // 未绑定/不存在抛 IllegalArgumentException
+        return peopleVotes(problemCode, people.getPeopleCode());
     }
 
     /** 个人得票 payload（REST peopleVotes 与 WS PROBLEM_RESULT 共用，保证两来源结构一致） */

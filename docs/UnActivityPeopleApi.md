@@ -108,9 +108,10 @@
 | 参数 | 必填 | 说明 |
 |---|---|---|
 | `sign` | 否 | `true`=只看已签到，`false`=只看未签到；不传查全部 |
+| `enable` | 否 | `true`=只看启用人员，`false`=只看禁用人员；不传查全部 |
 
-- 示例：`POST /api/admin/unActivityPeople/activity/ACT001` 或 `POST /api/admin/unActivityPeople/activity/ACT001?sign=false`（查未签到的，现场催签常用）
-- 传了 `true`/`false` 以外的值会返回 `code: 1`，msg 为 `sign 参数需为 true/false`
+- 示例：`POST /api/admin/unActivityPeople/activity/ACT001`、`POST /api/admin/unActivityPeople/activity/ACT001?sign=false`（查未签到的，现场催签常用）、`POST /api/admin/unActivityPeople/activity/ACT001?enable=true`（只看启用人员，多个参数可组合如 `?sign=false&enable=true`）
+- 传了 `true`/`false` 以外的值会返回 `code: 1`，msg 为 `sign 参数需为 true/false` 或 `enable 参数需为 true/false`
 - **返回**：`data` 为该活动下全部关联记录数组（按 id 倒序）；无记录时返回**空数组**，不算错误
 
 ---

@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 问卷活动问题管理 REST 接口（un_activity_problem 表 CRUD）。
@@ -160,4 +161,25 @@ public class UnActivityProblemController {
         return ApiResult.ok(target);
     }
 
+    /**
+     * 查自己的个人得票结果（小程序端）：进入结果页时主动调用，传登录态 openId + 问题编码，
+     * 后端反查人员返回本人本题各名次得票（优先落库、未落库实时算，0 票也返回全 0）。
+     * 个人结果的获取以本查询为准（进页即查/下拉刷新），题目关闭后的 PROBLEM_RESULT 推送仅是在线即时提示，不依赖。
+     */
+    @PostMapping("/result/my")
+    public ApiResult<Map<String, Object>> myResult(@RequestBody Map<String, String> req) {
+        String openId = (req == null) ? null : req.get("openid");   // 参数名 openid，与 /my、checkSign 一致
+        String problemCode = (req == null) ? null : req.get("problemCode");
+        if (openId == null || openId.isEmpty()) {
+            return ApiResult.fail("openId 不能为空");
+        }
+        if (problemCode == null || problemCode.isEmpty()) {
+            return ApiResult.fail("问题编码不能为空");
+        }
+        try {
+            return ApiResult.ok(unPeopleProblemResultService.peopleVotesByOpenId(problemCode, openId));
+        } catch (IllegalArgumentException e) {
+            return ApiResult.fail(e.getMessage());
+        }
+    }
 }

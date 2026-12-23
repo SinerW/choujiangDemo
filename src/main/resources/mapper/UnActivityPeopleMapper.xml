@@ -34,6 +34,16 @@
         WHERE Id = #{id}
     </update>
 
+    <!-- 中奖者跨活动禁用：一条 UPDATE 批量置 Enable=false（已禁用行幂等不动），UnCode/Sign/CreateTime 不改；
+         空集合的 IN () 是语法错误，Service 层必须先守卫 -->
+    <update id="disableByActivityCodes">
+        UPDATE un_activity_people
+        SET Enable = 0
+        WHERE PeopleCode = #{peopleCode}
+        AND ActivityCode IN
+        <foreach collection="activityCodes" item="code" open="(" separator="," close=")">#{code}</foreach>
+    </update>
+
     <delete id="deleteById">
         DELETE FROM un_activity_people WHERE Id = #{id}
     </delete>
@@ -50,6 +60,7 @@
         SELECT <include refid="Base_Column_List"/> FROM un_activity_people
         WHERE ActivityCode = #{activityCode}
         <if test="sign != null">AND Sign = #{sign}</if>
+        <if test="enable != null">AND Enable = #{enable}</if>
         ORDER BY Id DESC
     </select>
 

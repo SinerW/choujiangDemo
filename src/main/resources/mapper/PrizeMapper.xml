@@ -71,6 +71,14 @@
         SELECT <include refid="Base_Column_List"/> FROM prize WHERE ActivityCode = #{activityCode} ORDER BY Id DESC
     </select>
 
+    <!-- 中奖者跨活动禁用用：查仍有剩余份数的奖品。PrizeNum IS NULL 按 drawOne 的 1 份口径视为有剩余
+         （SQL 里 NULL <> 0 判不出来，必须显式 OR）；扣减发生在 drawOne，本轮抽完（归零）的自然不在结果里 -->
+    <select id="selectByPrizeNumNotZero" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM prize
+        WHERE PrizeNum IS NULL OR PrizeNum &gt; 0
+        ORDER BY Id DESC
+    </select>
+
     <select id="countByCode" resultType="int">
         SELECT COUNT(1) FROM prize WHERE PrizeCode = #{prizeCode}
     </select>

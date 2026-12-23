@@ -95,9 +95,9 @@ public class UnActivityPeopleService {
         return unActivityPeopleMapper.selectAll();
     }
 
-    /** 按活动编码查参与人列表；sign 可选：true 已签到 / false 未签到 / null 全部 */
-    public List<UnActivityPeople> listByActivity(String activityCode, Boolean sign) {
-        return unActivityPeopleMapper.selectByActivityCode(activityCode, sign);
+    /** 按活动编码查参与人列表；sign 可选：true 已签到 / false 未签到 / null 全部；enable 可选：true 启用 / false 禁用 / null 全部 */
+    public List<UnActivityPeople> listByActivity(String activityCode, Boolean sign, Boolean enable) {
+        return unActivityPeopleMapper.selectByActivityCode(activityCode, sign, enable);
     }
 
     /** 按员工编码查参与的活动列表 */
@@ -159,5 +159,19 @@ public class UnActivityPeopleService {
         UnActivityPeople signed = sign(record.getId());
         log.info("[活动人员] 扫码签到 activity={} people={} openId={}", activityCode, peopleCode, openId);
         return signed;
+    }
+
+    /**
+     * 中奖者跨活动禁用：把人员在指定活动集合里的关联记录批量置 Enable=false（中奖过不能再参与别的抽奖）。
+     * 效果经 buildPrizeNumber 的 enable=true 号码池过滤生效；activityCodes 为空直接返回 0
+     * （IN () 是 SQL 语法错误，必须守卫）；已是禁用状态的行幂等不受影响。
+     */
+    public int disableInActivities(String peopleCode, List<String> activityCodes) {
+        if (activityCodes == null || activityCodes.isEmpty()) {
+            return 0;
+        }
+        int rows = unActivityPeopleMapper.disableByActivityCodes(peopleCode, activityCodes);
+        log.info("[活动人员] 中奖跨活动禁用 people={} 活动={} 行数={}", peopleCode, activityCodes, rows);
+        return rows;
     }
 }

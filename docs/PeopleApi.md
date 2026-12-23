@@ -33,6 +33,7 @@
 | `peopleType` | number | 员工类型：`0` 员工 / `1` 访客 / `2` 老板 |
 | `peopleCom` | number | 部门：`0` 研发部 / `1` 商务部 / `2` 财务部门 / `4` 总经办（注意没有 3） |
 | `peopleOpenId` | string | 小程序 openId（登录态关联字段，一般由后端绑定，前端管理页可不传） |
+| `startTime` | string / null | 入职时间（ISO 格式如 `"2020-05-01T09:00:00"`，注意中间有 `T`；可空：访客通常为 `null`；`START` 抽奖因子按它分档加票，见 PrizeFactorApi.md） |
 
 ### 枚举对照表（前端下拉框可直接使用）
 
@@ -68,7 +69,8 @@
   "peopleName": "张三",
   "peopleType": 0,
   "peopleCom": 0,
-  "peopleOpenId": "可选，小程序openId"
+  "peopleOpenId": "可选，小程序openId",
+  "startTime": "可选，入职时间 ISO 格式"
 }
 ```
 
@@ -77,6 +79,7 @@
   - `peopleCode` 可不传，**不传时后端自动生成**（员工前缀 `EMP`、访客前缀 `VST`、老板前缀 `BOSS`，格式如 `EMP20261211143025K7M3`）
   - `peopleType` 可传，传了必须是 0/1/2
   - `peopleCom` 可传，传了必须是 0/1/2/4
+  - `startTime` 可传，ISO 格式字符串（如 `"2020-05-01T09:00:00"`）；访客通常不传
   - 员工编码重复会失败（后端校验）
 - **返回**：`data` 为新增成功后的完整 People 对象（含 id）
 
@@ -84,7 +87,7 @@
 {
   "code": 0,
   "msg": "ok",
-  "data": { "id": 1, "peopleCode": "EMP001", "peopleName": "张三", "peopleType": 0, "peopleCom": 0, "peopleOpenId": null }
+  "data": { "id": 1, "peopleCode": "EMP001", "peopleName": "张三", "peopleType": 0, "peopleCom": 0, "peopleOpenId": null, "startTime": "2020-05-01T09:00:00" }
 }
 ```
 
@@ -107,7 +110,7 @@
   "code": 0,
   "msg": "ok",
   "data": [
-    { "id": 1, "peopleCode": "EMP001", "peopleName": "张三", "peopleType": 0, "peopleCom": 0, "peopleOpenId": null }
+    { "id": 1, "peopleCode": "EMP001", "peopleName": "张三", "peopleType": 0, "peopleCom": 0, "peopleOpenId": null, "startTime": "2020-05-01T09:00:00" }
   ]
 }
 ```
@@ -147,11 +150,13 @@
 ```json
 {
   "peopleName": "李四",
-  "peopleCom": 1
+  "peopleCom": 1,
+  "startTime": "2021-03-15T09:00:00"
 }
 ```
 
 - **校验规则**：`peopleType`/`peopleCom` 传了才校验取值合法性，同新增
+- **注意**：`startTime`/`peopleOpenId` 这类可空字段遵循"未传不覆盖"口径，**传 `null` 无法清空**（JSON 里传 `null` 等同未传）；如需清空入职时间目前只能后端处理
 - **返回**：`data` 为更新后的完整 People 对象；id 不存在返回 `code: 1`
 
 ---

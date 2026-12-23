@@ -39,6 +39,9 @@ public interface PrizeMapper {
     /** 按绑定的活动编码查奖品列表（走 ActivityCode 列；无绑定返回空列表） */
     List<Prize> selectByActivityCode(String activityCode);
 
+    /** 按剩余份数查仍有库存的奖品（PrizeNum 不为 0；NULL 按 drawOne 的 1 份口径视为有剩余）：中奖者跨活动禁用用 */
+    List<Prize> selectByPrizeNumNotZero();
+
     /** 编码计数（>0 即已存在，用于新增/改码防重） */
     int countByCode(String prizeCode);
 }

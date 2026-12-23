@@ -131,6 +131,11 @@ public class PrizeService {
         return prizeMapper.selectByEnable(enable);
     }
 
+    /** 按剩余份数查仍有库存的奖品（PrizeNum 不为 0，NULL 按 1 份口径）：中奖者跨活动禁用取活动范围用 */
+    public List<Prize> listPrizeNumNotZero() {
+        return prizeMapper.selectByPrizeNumNotZero();
+    }
+
     /** 按奖品编码查 */
     public Prize getByCode(String code) {
         Prize prize = prizeMapper.selectByCode(code);
@@ -153,7 +158,7 @@ public class PrizeService {
         Prize prize = getByCode(prizeCode);
         Activity activity = activityService.getByCode(activityCode);
         String boundCode = prize.getActivityCode();
-        if (!boundCode.equals("") && boundCode != null && !boundCode.equals(activityCode)) {
+        if (boundCode != null && !boundCode.equals(activityCode)) {
             Activity boundActivity = activityService.getByCode(boundCode);
             throw new ActivityBoundException(
                     "该奖品已绑定活动[" + boundActivity.getActivityName() + "]，编码: " + boundCode,

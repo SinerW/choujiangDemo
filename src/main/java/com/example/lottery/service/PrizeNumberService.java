@@ -35,7 +35,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 抽奖人数构建与开奖服务：按奖项因子（prize_factor）给活动人员（un_activity_people）算票数，
  * 随机分配票号落库 un_prize_people 并逐人 WS 推送；开奖时滚动号码池 3 秒定中奖票号，
  * 占用一份份数（prize.PrizeNum-1，抽完自动禁用）、回填中奖（含轮次，中奖行退出号码池）、
- * 批量标记未中奖并推送中奖员工。同一奖项份数>1 时多轮开奖，直到份数归零。
+ * 批量标记未中奖并推送中奖员工、中奖者跨活动禁用（不能再参与别的抽奖）。
+ * 同一奖项份数>1 时多轮开奖，直到份数归零。
  * 输出 {prize, factors, people, peopleVotes}，peopleVotes 为 peopleCode -> 票数（抽奖加权用）。
  * 独立成 service 的原因：需编排 PrizeService/PrizeFactorService/UnActivityPeopleService 三方数据，
  * PrizeService 不能注入 PrizeFactorService（PrizeFactorService 已依赖 PrizeService，成环），
@@ -93,7 +94,7 @@ public class PrizeNumberService {
             throw new IllegalArgumentException("奖品未绑定该活动: " + activityCode);
         }
         List<PrizeFactor> factors = prizeFactorService.listByPrize(prizeCode);
-        List<UnActivityPeople> people = unActivityPeopleService.listByActivity(activityCode, null);   // sign=null 查全部（含签到状态）
+        List<UnActivityPeople> people = unActivityPeopleService.listByActivity(activityCode, null, Boolean.TRUE);   // sign=null 不限签到状态；enable=true 禁用人员不参与抽奖发号
         Map<String, Integer> peopleVotes = new HashMap<>();   // 票数出口：peopleCode -> votes
         for (UnActivityPeople temp : people) {
             int votes = BASE_VOTES;
@@ -235,13 +236,19 @@ public class PrizeNumberService {
 
     /**
      * 开奖（多轮）：合并该奖品启用分配记录（un_prize_people.Enable=true）的全部票号为号码池（票号->员工反查表），
-     * SecureRandom 滚动 ROLL_MILLIS 毫秒（每 ROLL_INTERVAL_MILLIS 毫秒跳一次号），停下的号码即中奖票号。收尾四件事：
+     * SecureRandom 滚动 ROLL_MILLIS 毫秒（每 ROLL_INTERVAL_MILLIS 毫秒跳一次号），停下的号码即中奖票号。收尾五件事：
      * 1. 占用一份份数：prize.PrizeNum 原子递减 1，减到 0 自动置 prize.Enable=false（奖项抽完）；
      * 2. 中奖员工行回填 WinPrize=true / WinNumber=中奖票号 / WinRound=本轮轮次 / Enable=false
      *    （中奖行退出号码池——同一人不会被重复抽中同一奖项，WinNumber 单值列也就不存在覆盖问题）；
      * 3. 该奖品其余参与行批量标记 WinPrize=false（只标仍为 NULL 的行：首轮未中者后续轮次已是 false 不受影响）；
      * 4. WS 定向推送 PRIZE_WIN 给中奖员工（openId 未绑定/不在线只跳过推送，不影响开奖结果；
-     *    管理端返回值带中奖信息与轮次 round 供大屏展示）。
+     *    管理端返回值带中奖信息与轮次 round 供大屏展示）；
+     * 5. 中奖者跨活动禁用：查扣减后仍有剩余份数（PrizeNum 不为 0）的奖品，取其活动编码禁两处——
+     *    un_activity_people 关联置 Enable=false（重建号码池时 enable=true 过滤排除中奖者）+
+     *    un_prize_people 未中奖启用分配行置 Enable=false（先建号后开奖时票号立即退出已构建号码池，
+     *    中奖过不能再参与别的抽奖）。本奖品本轮抽完已归零自动不在列表；仍有剩余时本活动也在列表，
+     *    但本奖品号码池里中奖行已被禁用不受影响。本步在扣减（drawOne）之后执行；失败会上抛——
+     *    此时中奖结果已落库，按日志手工补禁用。
      * 注意：滚动期接口同步阻塞约 3 秒；同奖品"构建/开奖"互斥，冲突调用抛"正在分配或开奖中"；
      * PrizeNum<=0 拒绝开奖；轮次=该奖品历史中奖行数+1；参与人数少于份数时号码池提前抽干，
      * 抛"该奖项参与票号已抽完"（份数还有剩余，属参与人数配置问题）。
@@ -347,6 +354,24 @@ public class PrizeNumberService {
                 log.warn("[开奖] 中奖员工未绑定openId，无法推送 people={}", peopleCode);
             }
 
+            // 中奖者跨活动禁用（第5件收尾）：中奖过不能再参与别的抽奖——查扣减后仍有剩余份数的奖品
+            //（当前奖品本轮抽完时 PrizeNum 已归零自动排除），取其活动编码去重后禁两处：
+            // ① un_activity_people 关联置 Enable=false——这些活动重建号码池时 enable=true 过滤即排除中奖者；
+            // ② un_prize_people 未中奖启用分配行置 Enable=false——先建号后开奖的时序下，中奖者已分配的
+            //    票号立即退出已构建的号码池（号码池直接取自分配行，不等重建）；
+            // 未绑定活动的奖品（ActivityCode 空）没有可禁数据，跳过
+            Set<String> disableActivityCodes = new HashSet<>();
+            for (Prize temp : prizeService.listPrizeNumNotZero()) {
+                if (temp.getActivityCode() != null && !temp.getActivityCode().isEmpty()) {
+                    disableActivityCodes.add(temp.getActivityCode());
+                }
+            }
+            int disabledRows = unActivityPeopleService.disableInActivities(peopleCode, new ArrayList<>(disableActivityCodes));
+            int disabledTicketRows = disableActivityCodes.isEmpty() ? 0
+                    : unPrizePeopleMapper.disableByActivityCodes(peopleCode, new ArrayList<>(disableActivityCodes), now);
+            log.info("[开奖] 中奖者跨活动禁用 people={} 候选活动={} 禁用关联={} 退出票号行={}",
+                    peopleCode, disableActivityCodes.size(), disabledRows, disabledTicketRows);
+
             int remaining = prizeNum == null ? 0 : Math.max(prizeNum - 1, 0);   // 占用后剩余份数（NULL 按 1 份口径）
             Map<String, Object> result = new HashMap<>();
             result.put("prizeCode", prize.getPrizeCode());
@@ -412,8 +437,9 @@ public class PrizeNumberService {
      * ALL 因子加票：因子来源活动（formActivityCode）的问卷得票总榜。
      * 数据：un_people_problem_result 按活动查全部行（每员工每题一行，resultCount = "第1名票||第2名票||…"），
      * 跨题把同一员工各名次票数累加成活动级总榜，再逐名次取得票最多的员工
-     * （规则同 UnPeopleProblemResultService.rankWinners：候选按编码字典序、严格大于才替换；
-     *   前名次获胜者后续名次不参选；全 0 名次无人获奖、档位留空）。
+     * （唯一获胜者口径：候选按编码字典序、严格大于才替换，同票字典序靠前者当选；
+     *   前名次获胜者后续名次不参选；全 0 名次无人获奖、档位留空。
+     *   注意与大屏 rankWinners 的并列制不同：此处为抽奖加票，每档票数需落到一个确定对象）。
      * 名次数 = factorContent 按 || 分割的段数（配置几档算几名），第 i 档票数给第 i+1 名次的胜者。
      * 容错返回 0：来源活动未配/无得票行/当前员工不在胜者名单/票数非数字。
      */

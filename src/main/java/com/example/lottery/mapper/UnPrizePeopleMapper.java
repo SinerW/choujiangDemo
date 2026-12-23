@@ -29,6 +29,13 @@ public interface UnPrizePeopleMapper {
     int markNotWinByPrize(@Param("prizeCode") String prizeCode,
                           @Param("updateTime") LocalDateTime updateTime);
 
+    /** 中奖者跨活动禁用：把人员在指定活动集合里仍启用的分配行（Enable=1，含未开奖 WinPrize=NULL 行）
+     *  置 Enable=false——票号立即退出这些活动各奖品已构建的号码池（号码池直接取自分配行，先建号后开奖也生效）；
+     *  中奖行已被回填置 Enable=false 自然排除，已禁用行幂等；返回受影响行数，空集合由调用方守卫 */
+    int disableByActivityCodes(@Param("peopleCode") String peopleCode,
+                               @Param("activityCodes") List<String> activityCodes,
+                               @Param("updateTime") LocalDateTime updateTime);
+
     /** 按奖品编码查票号分配列表；enable 可选过滤启用状态，null 查全部（开奖取号码池用 enable=true） */
     List<UnPrizePeople> selectByPrize(@Param("prizeCode") String prizeCode,
                                       @Param("enable") Boolean enable);

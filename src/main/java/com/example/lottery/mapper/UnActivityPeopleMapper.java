@@ -17,6 +17,10 @@ public interface UnActivityPeopleMapper {
     /** 按 id 部分更新（仅覆盖非空字段；关联键 ActivityCode/PeopleCode 与 CreateTime 不允许改） */
     int updateById(UnActivityPeople unActivityPeople);
 
+    /** 批量禁用：把人员在指定活动集合里的关联记录 Enable 置 false（中奖者不能再参与别的抽奖）；返回受影响行数，空集合由 Service 层守卫 */
+    int disableByActivityCodes(@Param("peopleCode") String peopleCode,
+                               @Param("activityCodes") List<String> activityCodes);
+
     /** 按 id 删除 */
     int deleteById(Long id);
 
@@ -26,9 +30,10 @@ public interface UnActivityPeopleMapper {
     /** 全量列表 */
     List<UnActivityPeople> selectAll();
 
-    /** 按活动编码查参与人列表（关联表最常用查询）；sign 可选过滤签到状态，null 查全部 */
+    /** 按活动编码查参与人列表（关联表最常用查询）；sign/enable 可选过滤签到/启用状态，null 查全部 */
     List<UnActivityPeople> selectByActivityCode(@Param("activityCode") String activityCode,
-                                                @Param("sign") Boolean sign);
+                                                @Param("sign") Boolean sign,
+                                                @Param("enable") Boolean enable);
 
     /** 按员工编码查参与的活动列表 */
     List<UnActivityPeople> selectByPeopleCode(@Param("peopleCode") String peopleCode);

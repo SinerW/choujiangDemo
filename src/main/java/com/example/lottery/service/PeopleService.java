@@ -59,6 +59,9 @@ public class PeopleService {
         if (patch.getPeopleOpenId() != null) {
             people.setPeopleOpenId(patch.getPeopleOpenId());
         }
+        if (patch.getStartTime() != null) {
+            people.setStartTime(patch.getStartTime());   // 入职时间：START 抽奖因子分档的数据源，访客通常不传（保持空）
+        }
         peopleMapper.updateById(people);
         return people;
     }

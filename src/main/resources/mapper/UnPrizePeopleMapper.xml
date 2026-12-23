@@ -57,6 +57,17 @@
         WHERE PrizeCode = #{prizeCode} AND WinPrize IS NULL AND Enable = b'1'
     </update>
 
+    <!-- 中奖者跨活动禁用：人员在指定活动集合里仍启用的分配行（Enable=b'1'，中奖行已被回填置 Enable=false
+         自然排除）批量置 Enable=false——票号立即退出这些活动各奖品已构建的号码池（先建号后开奖也生效）；
+         已禁用行幂等不动；空集合的 IN () 是语法错误，调用方必须先守卫 -->
+    <update id="disableByActivityCodes">
+        UPDATE un_prize_people
+        SET Enable = b'0', UpdateTime = #{updateTime}
+        WHERE PeopleCode = #{peopleCode} AND Enable = b'1'
+        AND ActivityCode IN
+        <foreach collection="activityCodes" item="code" open="(" separator="," close=")">#{code}</foreach>
+    </update>
+
     <select id="selectByPrize" resultMap="BaseResultMap">
         SELECT <include refid="Base_Column_List"/> FROM un_prize_people
         WHERE PrizeCode = #{prizeCode}
