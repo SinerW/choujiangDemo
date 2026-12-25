@@ -52,8 +52,9 @@
 | `PROBLEM_RESULT` | 服务端 → 客户端 | 定向推送：个人得票（题目关闭统计后，按人逐个推送，各自数据不同） | `{"problemCode": "...", "peopleCode": "...", "rankCount": 3, "resultCount": "2||1||0", "votes": [2, 1, 0]}` |
 | `PRIZE_ASSIGN` | 服务端 → 客户端 | 定向推送：奖项票号分配（管理端"构建抽奖人数"后逐人推送，各自数据不同） | `{"activityCode": "...", "prizeCode": "...", "prizeName": "一等奖", "numbers": ["12", "5", "33"]}` |
 | `PRIZE_WIN` | 服务端 → 客户端 | 定向推送：开奖结果（仅中奖员工本人收到；一次开奖开出 N 人时开奖结束后统一推送 N 条，字段不变） | `{"activityCode": "...", "prizeCode": "...", "prizeName": "一等奖", "number": "33", "peopleCode": "EMP001"}` |
+| `PRIZE_NOT_WIN` | 服务端 → 客户端 | 定向推送：开奖未中奖提示（本轮参与但未中奖的员工本人收到；与 `PRIZE_WIN` 同批发送，中奖者不会重复收到本条；历史轮已中奖者不参与本轮、不推） | `{"activityCode": "...", "prizeCode": "...", "prizeName": "一等奖"}`（无 number/peopleCode，未中奖没有号码） |
 
-`awardId` 仅旧抽奖流程（DRAW_START/ASSIGN/DRAW_RESULT）有值，`PROBLEM_START`/`PROBLEM_RESULT`/`PRIZE_ASSIGN`/`PRIZE_WIN` 里恒为 `null`，忽略即可。
+`awardId` 仅旧抽奖流程（DRAW_START/ASSIGN/DRAW_RESULT）有值，`PROBLEM_START`/`PROBLEM_RESULT`/`PRIZE_ASSIGN`/`PRIZE_WIN`/`PRIZE_NOT_WIN` 里恒为 `null`，忽略即可。
 
 ## 5. 必须实现的行为
 
@@ -75,6 +76,7 @@
 - **REST 兜底**：答题页 `onLoad` 时仍可主动调 `POST /api/admin/unActivityProblem/activity/{activityCode}` 拉题（按 `problemNo` 升序，空数组不算错误），与补发形成双保险；
 - 后端关闭问卷（`close/{活动编码}`）后不再补发。
 - **票号推送不做补发**：`PRIZE_ASSIGN` 只在管理端"构建抽奖人数"时推一次，晚进/掉线的用户通过 REST 兜底 `POST /api/admin/unPrizePeople/my`（body `{ "openid": "..." }`）拉自己的票号，详见《UnPrizePeopleApi.md》。
+- **开奖结果推送不做补发**：`PRIZE_WIN` / `PRIZE_NOT_WIN` 只在开奖结束时各推一次，晚进/掉线用户以 REST 兜底为准——进行中查 `/my`、已定局查 `/my/history`（见《UnPrizePeopleApi.md》），与推送数据一致。
 
 全部管理端接口约定见《UnActivityProblemApi.md》，均为 POST。
 
@@ -196,6 +198,12 @@ Page({
       wx.showToast({ title: `恭喜中奖！${data.prizeName} 中奖票号 ${data.number}`, icon: 'none' })
     })
 
+    // 订阅开奖未中奖提示（本轮参与但未中奖的员工本人会收到；与 PRIZE_WIN 二选一，不会都收到）
+    this.unsubLose = socket.on('PRIZE_NOT_WIN', (data) => {
+      // data = {activityCode, prizeCode, prizeName}，无 number 字段
+      wx.showToast({ title: `很遗憾，${data.prizeName}未中奖`, icon: 'none' })
+    })
+
     socket.init({
       url: 'ws://localhost:6099/lotterySystem/ws',   // 直连后端调试须带服务名前缀；正式环境走 nginx 为 wss://<域名>/ws 并配置合法域名
       login: () => this.doLogin()      // 返回 Promise<token>
@@ -207,6 +215,7 @@ Page({
     this.unsubResult && this.unsubResult()
     this.unsubAssign && this.unsubAssign()
     this.unsubWin && this.unsubWin()
+    this.unsubLose && this.unsubLose()
   },
 
   doLogin() {
@@ -241,4 +250,5 @@ Page({
 - [ ] 管理端调「构建抽奖人数」后，在线用户收到各自 `PRIZE_ASSIGN`，numbers 数量与自身票数一致、全局票号无重复
 - [ ] 掉线/晚进用户可通过 `POST /api/admin/unPrizePeople/my` 拉到与推送一致的票号
 - [ ] 管理端调「开奖」（约 3 秒×份数返回）后，每位中奖员工本人收到一条 `PRIZE_WIN`，number 与接口返回 `winners` 里自己的中奖票号一致
+- [ ] 开奖后，本轮参与但未中奖且在线的员工本人收到一条 `PRIZE_NOT_WIN`（data 无 number 字段）；中奖员工不会同时收到未中奖推送；历史轮已中奖者（不在本轮参与列表）不会收到未中奖推送
 - [ ] 页面反复进出不产生重复回调（订阅已退订）

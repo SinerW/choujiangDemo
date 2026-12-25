@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 抽奖人数构建与开奖服务：按奖项因子（prize_factor）给活动人员（un_activity_people）算票数，
  * 随机分配票号落库 un_prize_people 并逐人 WS 推送；开奖时滚动号码池 3 秒定中奖票号，
  * 占用一份份数（prize.PrizeNum-1，抽完自动禁用）、回填中奖（含轮次，中奖行退出号码池）、
- * 批量标记未中奖并推送中奖员工、中奖者跨活动禁用（不能再参与别的抽奖）。
+ * 批量标记未中奖并推送中奖员工（PRIZE_WIN）/未中奖员工（PRIZE_NOT_WIN）、中奖者跨活动禁用（不能再参与别的抽奖）。
  * 同一奖项份数>1 时一次调用内逐轮抽完（中奖行即轮退出号码池），直到份数归零。
  * 输出 {prize, factors, people, peopleVotes}，peopleVotes 为 peopleCode -> 票数（抽奖加权用）。
  * 独立成 service 的原因：需编排 PrizeService/PrizeFactorService/UnActivityPeopleService 三方数据，
@@ -244,7 +244,8 @@ public class PrizeNumberService {
      * 2. 中奖员工行回填 WinPrize=true / WinNumber=中奖票号 / WinRound=本轮轮次 / Enable=false
      *    （同一人不会被重复抽中同一奖项，WinNumber 单值列也就不存在覆盖问题）；
      * 3. 收集 PRIZE_WIN 待推报文——一条报文一个中奖者，字段与旧版单份开奖完全一致，小程序已发版无需改动
-     *    （openId 未绑定/不在线只跳过，不影响开奖结果）；
+     *    （openId 未绑定/不在线只跳过，不影响开奖结果）；中奖者推完后本轮未中奖参与者逐人推
+     *    PRIZE_NOT_WIN 作未中奖提示（按内存参与行的 WinPrize 判定，历史中奖行不在列表不会误推）；
      * 4. 中奖者跨活动禁用：查扣减后仍有剩余份数（PrizeNum 不为 0）的奖品，取其活动编码禁两处——
      *    un_activity_people 关联置 Enable=false（重建号码池时 enable=true 过滤排除中奖者）+
      *    un_prize_people 未中奖启用分配行置 Enable=false（先建号后开奖时票号立即退出已构建号码池，
@@ -252,6 +253,7 @@ public class PrizeNumberService {
      *    但中奖者在本奖品的中奖行已置 Enable=false 不受影响。本步在扣减（drawOne）之后执行；失败会上抛——
      *    此时已开轮次的结果均已落库，按日志手工补禁用。
      * 全部轮次结束后：统一推送收集好的 PRIZE_WIN（各中奖者同时收到，滚动期间不剧透），
+     * 再给本轮未中奖参与者逐人推 PRIZE_NOT_WIN 未中奖提示（历史中奖行不在参与列表，不会被误推），
      * 再将该奖品其余参与行批量标记 WinPrize=false（只标仍为 NULL 的启用行，收尾做一次即可）。
      * 管理端返回值带全部中奖信息列表 winners（number/peopleCode/peopleName/round）与剩余份数 prizeNum 供大屏展示。
      * 注意：滚动期接口同步阻塞约 3 秒×份数（每轮滚动时长不变，总耗时随份数线性增长，留意网关/代理超时）；
@@ -387,6 +389,39 @@ public class PrizeNumberService {
                 sessionRegistry.sendToUser(entry.getKey(), Message.of(MessageType.PRIZE_WIN, null, entry.getValue()));
             }
             log.info("[开奖] prize={} 统一推送 PRIZE_WIN {} 人", prizeCode, pendingPushes.size());
+
+            // 未中奖参与者逐人推送 PRIZE_NOT_WIN（即时提示口径同 PRIZE_WIN，权威结果以进页查询为准）：
+            // rows 为本轮参与行（中奖行在开奖循环内已置 WinPrize=true），最终仍非 true 的即未中奖；
+            // 历史中奖行进入方法时已过滤出 rows，不会被误推；查无此人/未绑定 openId 只跳过不阻断，
+            // 不在线由 registry 内部记 warn；同 openId 只推一次
+            int losePushes = 0;
+            Set<String> loseNotified = new HashSet<>();
+            for (UnPrizePeople row : rows) {
+                if (Boolean.TRUE.equals(row.getWinPrize())) {
+                    continue;   // 中奖者已收 PRIZE_WIN，不重复推
+                }
+                String openId;
+                try {
+                    openId = peopleService.getByCode(row.getPeopleCode()).getPeopleOpenId();
+                } catch (IllegalArgumentException e) {
+                    log.warn("[开奖] 未中奖员工查无此人，无法推送 people={}", row.getPeopleCode());
+                    continue;
+                }
+                if (openId == null || openId.isEmpty()) {
+                    log.warn("[开奖] 未中奖员工未绑定openId，无法推送 people={}", row.getPeopleCode());
+                    continue;
+                }
+                if (!loseNotified.add(openId)) {
+                    continue;   // 同 openId 只推一次
+                }
+                Map<String, Object> push = new HashMap<>();
+                push.put("activityCode", prize.getActivityCode());
+                push.put("prizeCode", prize.getPrizeCode());
+                push.put("prizeName", prize.getPrizeName());
+                sessionRegistry.sendToUser(openId, Message.of(MessageType.PRIZE_NOT_WIN, null, push));
+                losePushes++;
+            }
+            log.info("[开奖] prize={} 推送 PRIZE_NOT_WIN {} 人", prizeCode, losePushes);
 
             // 该奖品其余参与人批量标记未中奖：只标 WinPrize 仍为 NULL 的启用行，循环收尾做一次即可
             //（每轮未中者保持 NULL 到最后统一标 false；中奖行已置 true 不受影响，历史中奖记录不会被清掉）
