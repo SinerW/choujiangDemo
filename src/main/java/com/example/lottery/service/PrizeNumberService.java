@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 随机分配票号落库 un_prize_people 并逐人 WS 推送；开奖时滚动号码池 3 秒定中奖票号，
  * 占用一份份数（prize.PrizeNum-1，抽完自动禁用）、回填中奖（含轮次，中奖行退出号码池）、
  * 批量标记未中奖并推送中奖员工、中奖者跨活动禁用（不能再参与别的抽奖）。
- * 同一奖项份数>1 时多轮开奖，直到份数归零。
+ * 同一奖项份数>1 时一次调用内逐轮抽完（中奖行即轮退出号码池），直到份数归零。
  * 输出 {prize, factors, people, peopleVotes}，peopleVotes 为 peopleCode -> 票数（抽奖加权用）。
  * 独立成 service 的原因：需编排 PrizeService/PrizeFactorService/UnActivityPeopleService 三方数据，
  * PrizeService 不能注入 PrizeFactorService（PrizeFactorService 已依赖 PrizeService，成环），
@@ -76,7 +77,7 @@ public class PrizeNumberService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     /** 正在分配/开奖的奖品编码集合：同奖品互斥——构建的先删后插与开奖的滚动回填不能交错
-     *（交错后果：中奖回填落在已删除的行上静默丢失、两次构建交叉写入）；开奖 3 秒窗口内重复点击直接拒绝，防止开出两个中奖号码 */
+     *（交错后果：中奖回填落在已删除的行上静默丢失、两次构建交叉写入）；开奖滚动窗口（约3秒×份数）内重复点击直接拒绝，防止开出两个中奖号码 */
     private final Set<String> busyPrizes = ConcurrentHashMap.newKeySet();
 
     /**
@@ -154,7 +155,7 @@ public class PrizeNumberService {
      *    查无此人/openId 未绑定/用户不在线均只跳过推送不阻断分配（落库为准）。
      */
     private void assignPrizeNumbers(Prize prize, Map<String, Integer> peopleVotes, Set<String> winners) {
-        // 同奖品互斥：与开奖（beginPrize）共用 busyPrizes——滚动 3 秒窗口内的构建调用直接拒绝，
+        // 同奖品互斥：与开奖（beginPrize）共用 busyPrizes——开奖滚动窗口（约3秒×份数）内的构建调用直接拒绝，
         // 防止构建的先删后插与开奖的回填交错（build 与 build 并发同理）
         if (!busyPrizes.add(prize.getPrizeCode())) {
             throw new IllegalStateException("该奖品正在分配或开奖中，请稍候");
@@ -235,23 +236,28 @@ public class PrizeNumberService {
     }
 
     /**
-     * 开奖（多轮）：合并该奖品启用分配记录（un_prize_people.Enable=true）的全部票号为号码池（票号->员工反查表），
-     * SecureRandom 滚动 ROLL_MILLIS 毫秒（每 ROLL_INTERVAL_MILLIS 毫秒跳一次号），停下的号码即中奖票号。收尾五件事：
+     * 开奖（一次调用抽完整个奖项的份数）：合并该奖品启用分配记录（un_prize_people.Enable=true）的全部票号为号码池
+     *（票号->员工反查表），SecureRandom 滚动 ROLL_MILLIS 毫秒（每 ROLL_INTERVAL_MILLIS 毫秒跳一次号），
+     * 停下的号码即本轮中奖票号。份数>1 时本次调用内逐轮滚动：中奖行每轮即置 Enable=false 整行退出号码池
+     *（中过的人名下全部票号下一轮不再参与），直到份数归零或票号池抽干。每轮收尾四件事：
      * 1. 占用一份份数：prize.PrizeNum 原子递减 1，减到 0 自动置 prize.Enable=false（奖项抽完）；
      * 2. 中奖员工行回填 WinPrize=true / WinNumber=中奖票号 / WinRound=本轮轮次 / Enable=false
-     *    （中奖行退出号码池——同一人不会被重复抽中同一奖项，WinNumber 单值列也就不存在覆盖问题）；
-     * 3. 该奖品其余参与行批量标记 WinPrize=false（只标仍为 NULL 的行：首轮未中者后续轮次已是 false 不受影响）；
-     * 4. WS 定向推送 PRIZE_WIN 给中奖员工（openId 未绑定/不在线只跳过推送，不影响开奖结果；
-     *    管理端返回值带中奖信息与轮次 round 供大屏展示）；
-     * 5. 中奖者跨活动禁用：查扣减后仍有剩余份数（PrizeNum 不为 0）的奖品，取其活动编码禁两处——
+     *    （同一人不会被重复抽中同一奖项，WinNumber 单值列也就不存在覆盖问题）；
+     * 3. 收集 PRIZE_WIN 待推报文——一条报文一个中奖者，字段与旧版单份开奖完全一致，小程序已发版无需改动
+     *    （openId 未绑定/不在线只跳过，不影响开奖结果）；
+     * 4. 中奖者跨活动禁用：查扣减后仍有剩余份数（PrizeNum 不为 0）的奖品，取其活动编码禁两处——
      *    un_activity_people 关联置 Enable=false（重建号码池时 enable=true 过滤排除中奖者）+
      *    un_prize_people 未中奖启用分配行置 Enable=false（先建号后开奖时票号立即退出已构建号码池，
-     *    中奖过不能再参与别的抽奖）。本奖品本轮抽完已归零自动不在列表；仍有剩余时本活动也在列表，
-     *    但本奖品号码池里中奖行已被禁用不受影响。本步在扣减（drawOne）之后执行；失败会上抛——
-     *    此时中奖结果已落库，按日志手工补禁用。
-     * 注意：滚动期接口同步阻塞约 3 秒；同奖品"构建/开奖"互斥，冲突调用抛"正在分配或开奖中"；
-     * PrizeNum<=0 拒绝开奖；轮次=该奖品历史中奖行数+1；参与人数少于份数时号码池提前抽干，
-     * 抛"该奖项参与票号已抽完"（份数还有剩余，属参与人数配置问题）。
+     *    中奖过不能再参与别的抽奖）。本奖品抽完已归零自动不在列表；仍有剩余时本活动也在列表，
+     *    但中奖者在本奖品的中奖行已置 Enable=false 不受影响。本步在扣减（drawOne）之后执行；失败会上抛——
+     *    此时已开轮次的结果均已落库，按日志手工补禁用。
+     * 全部轮次结束后：统一推送收集好的 PRIZE_WIN（各中奖者同时收到，滚动期间不剧透），
+     * 再将该奖品其余参与行批量标记 WinPrize=false（只标仍为 NULL 的启用行，收尾做一次即可）。
+     * 管理端返回值带全部中奖信息列表 winners（number/peopleCode/peopleName/round）与剩余份数 prizeNum 供大屏展示。
+     * 注意：滚动期接口同步阻塞约 3 秒×份数（每轮滚动时长不变，总耗时随份数线性增长，留意网关/代理超时）；
+     * 同奖品"构建/开奖"互斥，冲突调用抛"正在分配或开奖中"；PrizeNum<=0 拒绝开奖；
+     * 起始轮次=该奖品历史中奖行数+1；参与票号少于份数时号码池提前抽干，抽到没人可抽为止，
+     * 返回值 prizeNum>0 即此情形（份数还有剩余，属参与人数配置问题）。
      */
     public Map<String, Object> beginPrize(String prizeCode) {
         if (!busyPrizes.add(prizeCode)) {
@@ -263,16 +269,16 @@ public class PrizeNumberService {
             if (prizeNum != null && prizeNum <= 0) {
                 throw new IllegalStateException("该奖项已抽完");
             }
-            // 全量行一次查出：区分"从没构建过"与"构建过但已全部抽完"，并统计历史中奖行数推算本轮轮次
+            // 全量行一次查出：区分"从没构建过"与"构建过但已全部抽完"，并统计历史中奖行数推算起始轮次
             List<UnPrizePeople> allRows = unPrizePeopleMapper.selectByPrize(prizeCode, null);
             if (allRows.isEmpty()) {
                 throw new IllegalStateException("该奖品还没有票号分配记录，请先构建抽奖人数");
             }
-            int round = 1;
+            int baseRound = 1;
             List<UnPrizePeople> rows = new ArrayList<>();
             for (UnPrizePeople row : allRows) {
                 if (Boolean.TRUE.equals(row.getWinPrize())) {
-                    round++;   // 每条历史中奖行=已开过一轮（一人一行，一行最多中一次）
+                    baseRound++;   // 每条历史中奖行=已开过一轮（一人一行，一行最多中一次）
                 } else if (Boolean.TRUE.equals(row.getEnable())) {
                     rows.add(row);   // 号码池只取启用行：中奖行已置 Enable=false 退出后续轮次
                 }
@@ -280,113 +286,160 @@ public class PrizeNumberService {
             if (rows.isEmpty()) {
                 throw new IllegalStateException("该奖项参与票号已抽完");
             }
-            // 号码池：票号 -> 所属员工编码（split("||") 与分配侧写入格式一致；空行防御跳过）
-            Map<String, String> numberOwner = new HashMap<>();
-            for (UnPrizePeople row : rows) {
-                if (row.getPrizeNumber() == null || row.getPrizeNumber().isEmpty()) {
-                    continue;   // 脏数据防御：分配侧不会产生空串
-                }
-                for (String num : row.getPrizeNumber().split("\\|\\|")) {
-                    numberOwner.put(num, row.getPeopleCode());
-                }
-            }
-            if (numberOwner.isEmpty()) {
-                throw new IllegalStateException("票号池为空，分配数据异常: " + prizeCode);
-            }
-            List<String> pool = new ArrayList<>(numberOwner.keySet());
 
-            // 随机滚动：时间到停下的号码即中奖票号
-            String lucky = pool.get(secureRandom.nextInt(pool.size()));
-            long deadline = System.currentTimeMillis() + ROLL_MILLIS;
-            while (System.currentTimeMillis() < deadline) {
-                lucky = pool.get(secureRandom.nextInt(pool.size()));
-                try {
-                    Thread.sleep(ROLL_INTERVAL_MILLIS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;   // 线程被打断就地停奖，当前号码即结果
-                }
-            }
-            String peopleCode = numberOwner.get(lucky);
-
-            // 先占用一份份数再回填中奖：PrizeNum-1，减到 0 自动禁用（奖项抽完）；
-            // 占用失败（SQL 层 PrizeNum>0 兜底）抛异常时中奖结果不落库，两表不出现不一致
-            prizeService.drawOne(prizeCode);
-
-            // 回填中奖结果：WinPrize=true / WinNumber=中奖票号 / WinRound=轮次 / Enable=false（退出后续轮次号码池）
+            // 一次调用抽完全部份数（NULL 按 1 份口径）：每抽一份为一轮、轮次递增，
+            // 直到份数归零或号码池抽干（参与人数少于份数时提前收场）
+            int total = prizeNum == null ? 1 : prizeNum;
             LocalDateTime now = LocalDateTime.now();
-            for (UnPrizePeople row : rows) {
-                if (row.getPeopleCode().equals(peopleCode)) {
-                    row.setWinPrize(Boolean.TRUE);
-                    row.setWinNumber(lucky);
-                    row.setWinRound(round);
-                    row.setEnable(Boolean.FALSE);
-                    row.setUpdateTime(now);
-                    unPrizePeopleMapper.updateById(row);
+            List<Map<String, Object>> winners = new ArrayList<>();
+            // 待推报文（openId -> 报文体，LinkedHashMap 保持开出顺序）：每轮只收集不发送，
+            // 全部中奖号码开出后统一推送——滚动期间不剧透，结果定格后各中奖者同时收到通知
+            Map<String, Map<String, Object>> pendingPushes = new LinkedHashMap<>();
+            for (int i = 0; i < total; i++) {
+                // 每轮按"当前启用行"重建票号池：上一轮中奖行已置 Enable=false，名下全部票号整行退出——
+                // 保证"中过的人第二轮不再参与本奖品"（只剔除中奖票号的话，此人其余票号还会留在池里被再抽中）
+                Map<String, String> numberOwner = buildNumberOwner(rows);
+                if (numberOwner.isEmpty()) {
+                    if (i == 0) {
+                        throw new IllegalStateException("票号池为空，分配数据异常: " + prizeCode);
+                    }
+                    log.warn("[开奖] 参与票号提前抽干 prize={} 已开{}轮 剩余份数={}（参与人数配置问题）",
+                            prizeCode, winners.size(), total - winners.size());
                     break;
                 }
+                int round = baseRound + i;
+
+                // 随机滚动：时间到停下的号码即本轮中奖票号
+                List<String> pool = new ArrayList<>(numberOwner.keySet());
+                String lucky = rollNumber(pool);
+                String peopleCode = numberOwner.get(lucky);
+
+                // 先占用一份份数再回填中奖：PrizeNum-1，减到 0 自动禁用（奖项抽完）；
+                // 占用失败（SQL 层 PrizeNum>0 兜底）抛异常时本轮中奖结果不落库，两表不出现不一致
+                prizeService.drawOne(prizeCode);
+
+                // 回填中奖结果：WinPrize=true / WinNumber=中奖票号 / WinRound=本轮轮次 / Enable=false（下一轮整行退出号码池）
+                for (UnPrizePeople row : rows) {
+                    if (row.getPeopleCode().equals(peopleCode)) {
+                        row.setWinPrize(Boolean.TRUE);
+                        row.setWinNumber(lucky);
+                        row.setWinRound(round);
+                        row.setEnable(Boolean.FALSE);
+                        row.setUpdateTime(now);
+                        unPrizePeopleMapper.updateById(row);
+                        break;
+                    }
+                }
+
+                // WS 推送延后：此处只做 peopleCode -> openId 桥接并收集待推报文（peopleName 供返回值用），
+                // 全部中奖号码开出后统一推送（见循环后的推送块），一条报文一个中奖者、字段与旧版完全一致
+                String peopleName = null;
+                String openId = null;
+                try {
+                    People winner = peopleService.getByCode(peopleCode);
+                    peopleName = winner.getPeopleName();
+                    openId = winner.getPeopleOpenId();
+                } catch (IllegalArgumentException e) {
+                    log.warn("[开奖] 中奖员工查无此人，无法推送 people={}", peopleCode);
+                }
+                if (openId != null && !openId.isEmpty()) {
+                    Map<String, Object> push = new HashMap<>();
+                    push.put("activityCode", prize.getActivityCode());
+                    push.put("prizeCode", prize.getPrizeCode());
+                    push.put("prizeName", prize.getPrizeName());
+                    push.put("number", lucky);
+                    push.put("peopleCode", peopleCode);
+                    pendingPushes.put(openId, push);
+                } else {
+                    log.warn("[开奖] 中奖员工未绑定openId，无法推送 people={}", peopleCode);
+                }
+
+                // 中奖者跨活动禁用（每轮中奖立即执行，口径同旧版）：中奖过不能再参与别的抽奖——
+                // 查扣减后仍有剩余份数的奖品（本奖品抽完时 PrizeNum 已归零自动排除），取其活动编码去重后禁两处：
+                // ① un_activity_people 关联置 Enable=false——这些活动重建号码池时 enable=true 过滤即排除中奖者；
+                // ② un_prize_people 未中奖启用分配行置 Enable=false——先建号后开奖的时序下，中奖者已分配的
+                //    票号立即退出已构建的号码池（号码池直接取自分配行，不等重建）；
+                // 中奖者在本奖品的中奖行上面已置 Enable=false，不会被本步误伤；
+                // 未绑定活动的奖品（ActivityCode 空）没有可禁数据，跳过
+                Set<String> disableActivityCodes = new HashSet<>();
+                for (Prize temp : prizeService.listPrizeNumNotZero()) {
+                    if (temp.getActivityCode() != null && !temp.getActivityCode().isEmpty()) {
+                        disableActivityCodes.add(temp.getActivityCode());
+                    }
+                }
+                int disabledRows = unActivityPeopleService.disableInActivities(peopleCode, new ArrayList<>(disableActivityCodes));
+                int disabledTicketRows = disableActivityCodes.isEmpty() ? 0
+                        : unPrizePeopleMapper.disableByActivityCodes(peopleCode, new ArrayList<>(disableActivityCodes), now);
+                log.info("[开奖] 第{}轮 prize={} 中奖票号={} 员工={} 跨活动禁用 候选活动={} 禁用关联={} 退出票号行={}",
+                        round, prizeCode, lucky, peopleCode, disableActivityCodes.size(), disabledRows, disabledTicketRows);
+
+                Map<String, Object> item = new HashMap<>();
+                item.put("number", lucky);
+                item.put("peopleCode", peopleCode);
+                item.put("peopleName", peopleName);
+                item.put("round", round);   // 第几轮开出（大屏逐条展示用）
+                winners.add(item);
             }
-            // 该奖品其余参与人批量标记未中奖：只标 WinPrize 仍为 NULL 的启用行——
-            // 首轮即把未中者标为 false，后续轮次没有 NULL 行可标（marked=0 属正常）；
-            // 中奖行已置 true 不受影响，历史中奖记录不会被清掉
+
+            // 全部中奖号码开出后统一 WS 推送：一条报文一个中奖者、字段与旧版单份开奖完全一致，
+            // 小程序已发版无需任何改动；滚动期间不剧透，结果定格后各中奖者同时收到通知
+            for (Map.Entry<String, Map<String, Object>> entry : pendingPushes.entrySet()) {
+                sessionRegistry.sendToUser(entry.getKey(), Message.of(MessageType.PRIZE_WIN, null, entry.getValue()));
+            }
+            log.info("[开奖] prize={} 统一推送 PRIZE_WIN {} 人", prizeCode, pendingPushes.size());
+
+            // 该奖品其余参与人批量标记未中奖：只标 WinPrize 仍为 NULL 的启用行，循环收尾做一次即可
+            //（每轮未中者保持 NULL 到最后统一标 false；中奖行已置 true 不受影响，历史中奖记录不会被清掉）
             int marked = unPrizePeopleMapper.markNotWinByPrize(prizeCode, now);
             log.info("[开奖] 未中奖标记 prize={} 行数={}", prizeCode, marked);
 
-            // WS 定向推送中奖员工（peopleCode -> openId 桥接，同票号分配推送口径）
-            String peopleName = null;
-            String openId = null;
-            try {
-                People winner = peopleService.getByCode(peopleCode);
-                peopleName = winner.getPeopleName();
-                openId = winner.getPeopleOpenId();
-            } catch (IllegalArgumentException e) {
-                log.warn("[开奖] 中奖员工查无此人，无法推送 people={}", peopleCode);
-            }
-            if (openId != null && !openId.isEmpty()) {
-                Map<String, Object> push = new HashMap<>();
-                push.put("activityCode", prize.getActivityCode());
-                push.put("prizeCode", prize.getPrizeCode());
-                push.put("prizeName", prize.getPrizeName());
-                push.put("number", lucky);
-                push.put("peopleCode", peopleCode);
-                sessionRegistry.sendToUser(openId, Message.of(MessageType.PRIZE_WIN, null, push));
-            } else {
-                log.warn("[开奖] 中奖员工未绑定openId，无法推送 people={}", peopleCode);
-            }
-
-            // 中奖者跨活动禁用（第5件收尾）：中奖过不能再参与别的抽奖——查扣减后仍有剩余份数的奖品
-            //（当前奖品本轮抽完时 PrizeNum 已归零自动排除），取其活动编码去重后禁两处：
-            // ① un_activity_people 关联置 Enable=false——这些活动重建号码池时 enable=true 过滤即排除中奖者；
-            // ② un_prize_people 未中奖启用分配行置 Enable=false——先建号后开奖的时序下，中奖者已分配的
-            //    票号立即退出已构建的号码池（号码池直接取自分配行，不等重建）；
-            // 未绑定活动的奖品（ActivityCode 空）没有可禁数据，跳过
-            Set<String> disableActivityCodes = new HashSet<>();
-            for (Prize temp : prizeService.listPrizeNumNotZero()) {
-                if (temp.getActivityCode() != null && !temp.getActivityCode().isEmpty()) {
-                    disableActivityCodes.add(temp.getActivityCode());
-                }
-            }
-            int disabledRows = unActivityPeopleService.disableInActivities(peopleCode, new ArrayList<>(disableActivityCodes));
-            int disabledTicketRows = disableActivityCodes.isEmpty() ? 0
-                    : unPrizePeopleMapper.disableByActivityCodes(peopleCode, new ArrayList<>(disableActivityCodes), now);
-            log.info("[开奖] 中奖者跨活动禁用 people={} 候选活动={} 禁用关联={} 退出票号行={}",
-                    peopleCode, disableActivityCodes.size(), disabledRows, disabledTicketRows);
-
-            int remaining = prizeNum == null ? 0 : Math.max(prizeNum - 1, 0);   // 占用后剩余份数（NULL 按 1 份口径）
+            int remaining = total - winners.size();   // 剩余份数：0=该奖项已抽完；>0=号码池提前抽干（参与人数配置问题）
             Map<String, Object> result = new HashMap<>();
             result.put("prizeCode", prize.getPrizeCode());
             result.put("prizeName", prize.getPrizeName());
-            result.put("number", lucky);
-            result.put("peopleCode", peopleCode);
-            result.put("peopleName", peopleName);
-            result.put("round", round);          // 第几轮开出（大屏展示用）
+            result.put("winners", winners);      // 全部中奖信息列表：number/peopleCode/peopleName/round（大屏展示用）
             result.put("prizeNum", remaining);   // 占用后剩余份数，0=该奖项已抽完
-            log.info("[开奖] prize={} 第{}轮 中奖票号={} 员工={} 剩余份数={}",
-                    prize.getPrizeCode(), round, lucky, peopleCode, remaining);
+            log.info("[开奖] prize={} 起始第{}轮 共开出{}人 剩余份数={} 中奖列表={}",
+                    prize.getPrizeCode(), baseRound, winners.size(), remaining, winners);
             return result;
         } finally {
             busyPrizes.remove(prizeCode);   // 无论成败都解除开奖中标记
         }
+    }
+
+    /** 按当前启用分配行重建 票号->所属员工编码 反查表（split("||") 与分配侧写入格式一致；空行防御跳过）。
+     * 每轮开奖前重建一次：已中奖行 Enable=false 整行退出，名下全部票号一并出局 */
+    private Map<String, String> buildNumberOwner(List<UnPrizePeople> rows) {
+        Map<String, String> numberOwner = new HashMap<>();
+        for (UnPrizePeople row : rows) {
+            if (!Boolean.TRUE.equals(row.getEnable())) {
+                continue;   // 本轮已中者：整行退出（其名下全部票号不再参与后续轮次）
+            }
+            if (row.getPrizeNumber() == null || row.getPrizeNumber().isEmpty()) {
+                continue;   // 脏数据防御：分配侧不会产生空串
+            }
+            for (String num : row.getPrizeNumber().split("\\|\\|")) {
+                numberOwner.put(num, row.getPeopleCode());
+            }
+        }
+        return numberOwner;
+    }
+
+    /** 随机滚动 ROLL_MILLIS 毫秒（每 ROLL_INTERVAL_MILLIS 跳一次号），时间到停下的号码即中奖票号；
+     * 线程被打断就地停奖返回当前号码。每轮调用一次 */
+    private String rollNumber(List<String> pool) {
+        String lucky = pool.get(secureRandom.nextInt(pool.size()));
+        long deadline = System.currentTimeMillis() + ROLL_MILLIS;
+        while (System.currentTimeMillis() < deadline) {
+            lucky = pool.get(secureRandom.nextInt(pool.size()));
+            try {
+                Thread.sleep(ROLL_INTERVAL_MILLIS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;   // 线程被打断就地停奖，当前号码即结果
+            }
+        }
+        return lucky;
     }
 
     /**

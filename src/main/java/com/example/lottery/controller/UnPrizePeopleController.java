@@ -4,6 +4,7 @@ import com.example.lottery.common.ApiResult;
 import com.example.lottery.model.UnPrizePeopleDetail;
 import com.example.lottery.service.UnPrizePeopleService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,8 +14,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 奖品员工关联 REST 接口（un_prize_people 表，小程序端查询自己的参与票号与中奖记录）。
- * 安全约定同 UnActivityPeopleController：统一用 POST（参数不进 URL），传参走 @RequestBody Map。
+ * 奖品员工关联 REST 接口（un_prize_people 表）：小程序端查询自己的参与票号与中奖记录（参数走 body），
+ * 管理端按活动查分配/中奖记录（同构 UnActivityPeopleController 的 /activity/{code}，路径变量传参）。
  * 写侧（票号分配）无独立接口，由 PrizeController 的"构建抽奖人数"触发（PrizeNumberService 编排）。
  */
 @RestController
@@ -65,5 +66,18 @@ public class UnPrizePeopleController {
         } catch (IllegalArgumentException e) {
             return ApiResult.fail(e.getMessage());
         }
+    }
+
+    /**
+     * 按活动查票号分配/中奖记录（管理端"人员配置"抽屉用，同构 UnActivityPeopleController 的 /activity/{code}）：
+     * 联表查 un_prize_people + prize，分配行与中奖行都返回（不过滤行状态），消费方按字段自辨——
+     * 前端只取 winNumber 非 null 的中奖行，按 peopleCode 把中奖奖项（prizeName）标记到成员列表
+     * （中奖后人员跨活动禁用不再参与后续抽奖，见 PrizeApi.md 接口 9 的「中奖者跨活动禁用」）；
+     * 中奖行的行级 enable=false 属正常（中奖行退出后续轮次号码池），不要据此过滤；
+     * 同一人可能多行（每个奖项各一行）；无记录返回空数组 [] 不算错误。
+     */
+    @PostMapping("/activity/{code}")
+    public ApiResult<List<UnPrizePeopleDetail>> byActivity(@PathVariable String code) {
+        return ApiResult.ok(unPrizePeopleService.listByActivity(code));
     }
 }

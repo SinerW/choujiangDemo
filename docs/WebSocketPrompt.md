@@ -19,9 +19,9 @@
 
 | 项 | 值 |
 |---|---|
-| 后端基地址（联调） | `http://localhost:8080`（替换为实际地址） |
-| WebSocket 端点 | `ws://<host>:8080/ws?token=<token>` |
-| 端点路径 | **`/ws`**（注意不是 /ws/lottery） |
+| 后端基地址（联调） | 走 nginx：`https://<域名>`（外部路径**不带**服务名前缀，nginx 转发时补）；直连后端调试：`http://localhost:6099/lotterySystem`（**必须带**服务名前缀，见 application.yaml 的 context-path） |
+| WebSocket 端点 | 走 nginx：`wss://<域名>/ws?token=<token>`；直连后端：`ws://localhost:6099/lotterySystem/ws?token=<token>` |
+| 端点路径 | **`/ws`**（注意不是 /ws/lottery；直连后端调试时前面要拼服务名 `/lotterySystem`） |
 | 鉴权方式 | token 放 **URL query 参数**，后端握手拦截器校验，无效返回 HTTP 401（表现为 SocketTask `onError` → `onClose`） |
 | 协议限制 | 开发者工具联调用 `ws://` 且勾选「不校验合法域名」；**真机正式环境必须 `wss://`**，且域名需在小程序管理后台「开发设置 → socket 合法域名」登记 |
 
@@ -51,7 +51,7 @@
 | `PROBLEM_START` | 服务端 → 客户端 | 广播：问卷开题 | `{"activityCode": "...", "problemCode": "...", "problemName": "题干", "problemNo": 1, "problemNum": 4}` |
 | `PROBLEM_RESULT` | 服务端 → 客户端 | 定向推送：个人得票（题目关闭统计后，按人逐个推送，各自数据不同） | `{"problemCode": "...", "peopleCode": "...", "rankCount": 3, "resultCount": "2||1||0", "votes": [2, 1, 0]}` |
 | `PRIZE_ASSIGN` | 服务端 → 客户端 | 定向推送：奖项票号分配（管理端"构建抽奖人数"后逐人推送，各自数据不同） | `{"activityCode": "...", "prizeCode": "...", "prizeName": "一等奖", "numbers": ["12", "5", "33"]}` |
-| `PRIZE_WIN` | 服务端 → 客户端 | 定向推送：开奖结果（仅中奖员工本人收到） | `{"activityCode": "...", "prizeCode": "...", "prizeName": "一等奖", "number": "33", "peopleCode": "EMP001"}` |
+| `PRIZE_WIN` | 服务端 → 客户端 | 定向推送：开奖结果（仅中奖员工本人收到；一次开奖开出 N 人时开奖结束后统一推送 N 条，字段不变） | `{"activityCode": "...", "prizeCode": "...", "prizeName": "一等奖", "number": "33", "peopleCode": "EMP001"}` |
 
 `awardId` 仅旧抽奖流程（DRAW_START/ASSIGN/DRAW_RESULT）有值，`PROBLEM_START`/`PROBLEM_RESULT`/`PRIZE_ASSIGN`/`PRIZE_WIN` 里恒为 `null`，忽略即可。
 
@@ -197,7 +197,7 @@ Page({
     })
 
     socket.init({
-      url: 'ws://localhost:8080/ws',   // 正式环境换 wss:// 并配置合法域名
+      url: 'ws://localhost:6099/lotterySystem/ws',   // 直连后端调试须带服务名前缀；正式环境走 nginx 为 wss://<域名>/ws 并配置合法域名
       login: () => this.doLogin()      // 返回 Promise<token>
     })
   },
@@ -214,7 +214,7 @@ Page({
       wx.login({
         success: ({ code }) => {
           wx.request({
-            url: 'http://localhost:8080/api/wx/getOpenId',
+            url: 'http://localhost:6099/lotterySystem/api/wx/getOpenId',   // 直连后端调试带 /lotterySystem 前缀；正式环境走 nginx 为 https://<域名>/api/wx/getOpenId
             method: 'POST',
             data: { code },
             success: (res) => res.data.code === 0
@@ -240,5 +240,5 @@ Page({
 - [ ] 后端关闭问卷后，新连接用户不再收到补发
 - [ ] 管理端调「构建抽奖人数」后，在线用户收到各自 `PRIZE_ASSIGN`，numbers 数量与自身票数一致、全局票号无重复
 - [ ] 掉线/晚进用户可通过 `POST /api/admin/unPrizePeople/my` 拉到与推送一致的票号
-- [ ] 管理端调「开奖」（约 3 秒返回）后，中奖员工本人收到 `PRIZE_WIN`，number 与接口返回的中奖票号一致
+- [ ] 管理端调「开奖」（约 3 秒×份数返回）后，每位中奖员工本人收到一条 `PRIZE_WIN`，number 与接口返回 `winners` 里自己的中奖票号一致
 - [ ] 页面反复进出不产生重复回调（订阅已退订）

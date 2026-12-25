@@ -150,13 +150,15 @@ public class PrizeController {
     }
 
     /**
-     * 开奖（多轮）：按奖品把启用分配记录（un_prize_people.Enable=true）的票号合并为号码池，
-     * 服务端随机滚动 3 秒，停下的号码即中奖票号；占用一份份数（prize.PrizeNum-1，减到 0 自动禁用奖品）、
-     * 回填中奖结果（中奖行置 Enable=false 退出后续轮次号码池）并 WS 定向推送中奖员工（PRIZE_WIN）。
-     * 注意：接口同步阻塞约 3 秒（滚动期），前端请求超时请设置 5 秒以上；
+     * 开奖（一次调用抽完整个奖项的份数）：按奖品把启用分配记录（un_prize_people.Enable=true）的票号合并为号码池，
+     * 份数有多少逐轮抽多少，每轮服务端随机滚动 3 秒定中奖票号；中奖行即轮置 Enable=false 整行退出号码池
+     *（中过的人名下全部票号不再参与后续轮次）；每轮占用一份份数（prize.PrizeNum-1，减到 0 自动禁用奖品）
+     * 并跨活动禁用，PRIZE_WIN 推送（一条报文一个中奖者）在全部轮次开出后统一执行，收尾批量标记未中奖。
+     * 注意：接口同步阻塞约 3 秒×份数（滚动期），前端请求超时请按份数设置（3秒×份数+5 秒以上）；
      * 同奖品"构建/开奖"互斥，冲突调用直接失败（msg 该奖品正在分配或开奖中，请稍候）；
-     * PrizeNum<=0 或参与票号已抽完时直接失败（msg 该奖项已抽完 / 该奖项参与票号已抽完）；
-     * 中奖信息在返回值里（number/peopleCode/peopleName/round/prizeNum），大屏展示用返回值，员工小程序端收 WS 推送。
+     * PrizeNum<=0 或参与票号已抽干时直接失败（msg 该奖项已抽完 / 该奖项参与票号已抽完），
+     * 参与人数少于份数时不报错、抽到没人可抽提前收场（返回值 prizeNum>0 即此情形）；
+     * 中奖信息在返回值 winners 列表里（number/peopleCode/peopleName/round），大屏展示用返回值，员工小程序端收 WS 推送。
      */
     @PostMapping("/begin/prize")
     public ApiResult<Object> beginPrize(@RequestParam String prizeCode) {

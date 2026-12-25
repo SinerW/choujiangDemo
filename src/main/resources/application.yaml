@@ -1,19 +1,21 @@
 server:
-  port: 8080
+  port: 6099
+  # 服务名（context-path）：本服务所有路径挂在 /lotterySystem 下（/lotterySystem/api/...、/lotterySystem/ws），
+  # 对外的 /api、/ws 由 nginx 转发时补前缀映射进来——外部路径不变，小程序/管理端/微信平台无需任何改动；
+  # 注意：绕过 nginx 直连 6099 调试（postman/管理端本地联调）时，路径必须带上 /lotterySystem 前缀
+  servlet:
+    context-path: /lotterySystem
 
 spring:
+  profiles:
+    # 打包时由 Maven 注入（pom.xml 里 local[默认]/prod profile 的 profiles.active 属性）：
+    # mvn package 打本地包，mvn package -Pprod 打线上包；应急可用 --spring.profiles.active=xxx 运行时覆盖
+    active: @profiles.active@
   datasource:
     # MySQL + Druid 连接池（People 等业务表所在库）
+    # 连接地址/账号按环境拆分：application-local.yaml（本地）/ application-prod.yaml（公司线上）
     type: com.alibaba.druid.pool.DruidDataSource
     driver-class-name: com.mysql.cj.jdbc.Driver
-    #公司数据库
-    #url: jdbc:mysql://192.168.2.101:3306/lottery?useUnicode=true&useJDBCCompliantTimezoneShift=true&useLegacyDatetimeCode=false&serverTimezone=Asia/Shanghai&allowMultiQueries=true
-    #username: root
-    #password: 'nGitTVS&$^5ckiCV_kaVni&Z'
-    #本地数据库
-    url: jdbc:mysql://localhost:3306/lottery?useUnicode=true&useJDBCCompliantTimezoneShift=true&useLegacyDatetimeCode=false&serverTimezone=Asia/Shanghai&allowMultiQueries=true
-    username: root
-    password: 'root'
     druid:
       initial-size: 5          # 启动时预建 5 条连接，避免首次请求建连抖动
       min-idle: 5

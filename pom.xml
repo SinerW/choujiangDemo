@@ -67,6 +67,27 @@
         </dependency>
     </dependencies>
 
+    <!-- 环境打包 profile：数据源环境在打包时选定（spring-boot-starter-parent 已内置对 application*.yaml
+         的 @..@ 资源过滤，application.yaml 里 spring.profiles.active: @profiles.active@ 会被注入值替换）。
+         本地包：mvn package（默认）；线上包：mvn package -Pprod -->
+    <profiles>
+        <profile>
+            <id>local</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <properties>
+                <profiles.active>local</profiles.active>
+            </properties>
+        </profile>
+        <profile>
+            <id>prod</id>
+            <properties>
+                <profiles.active>prod</profiles.active>
+            </properties>
+        </profile>
+    </profiles>
+
     <build>
         <plugins>
             <plugin>

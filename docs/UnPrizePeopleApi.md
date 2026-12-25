@@ -2,8 +2,8 @@
 
 > 模块：抽奖系统 - 奖品员工关联（un_prize_people 表）
 > 基础路径：`/api/admin/unPrizePeople`
-> 请求方式：**全部为 POST**（安全约定同其他模块：参数不进 URL、PUT/DELETE 不经过网关拦截）
-> 鉴权：管理端暂不校验（内网/开发期假定可信）；本模块为**小程序端**接口，凭登录态 `openid` 自证身份
+> 请求方式：**全部为 POST**（PUT/DELETE 不经过网关拦截；参数一般在 body，接口 3 的活动编码走路径变量，同构 UnActivityPeopleApi.md 的 `/activity/{code}`）
+> 鉴权：管理端暂不校验（内网/开发期假定可信）；接口 1/2 为**小程序端**接口凭登录态 `openid` 自证身份，接口 3 为**管理端**接口
 
 ---
 
@@ -180,6 +180,47 @@
 
 > 示例两行即两种状态：第 1 行第 2 轮中奖（`winRound=2`，行 `enable=false` 属正常——票号已退出后续轮次，该奖项还剩 3 份未开）；
 > 第 2 行"保温杯"已全部抽完（`prizeNum=0`、`prizeEnable=false`）但自己未中奖（`winNumber=null`），即"已开奖未中奖"。
+
+---
+
+### 3. 按活动查票号分配/中奖记录（管理端）
+
+- **POST** `/api/admin/unPrizePeople/activity/{code}`（`code` = 活动编码，路径变量）
+- 示例：`POST /api/admin/unPrizePeople/activity/ACT20261211143025K7M3`
+- **说明**：管理端按活动联表查 `un_prize_people` + `prize`，返回该活动**全部分配行** + 奖品信息（`UnPrizePeopleDetail`）。
+  与接口 1/2 不同：**不过滤行状态**——分配行（未开奖）与中奖行（已回填）都返回，消费方按字段自辨：
+  - **中奖行**：`winNumber` 非 `null`——管理端「人员配置」抽屉只取这类行，按 `peopleCode` 把中奖奖项（`prizeName`）标记到成员列表
+    （中奖后人员跨活动禁用不再参与后续抽奖，见 PrizeApi.md 接口 9 的「中奖者跨活动禁用」）
+  - **分配行**：`winNumber` 为 `null`（未开奖或已标未中奖），一般不消费
+  - 中奖行的行级 `enable=false` 属正常（中奖行退出后续轮次号码池），**不要据此过滤**
+- **返回**：`data` 为 UnPrizePeopleDetail **数组**（按 id 倒序）
+  - **同一人可能多行**（每个奖项各一行），按 `peopleCode` 分组消费
+  - 该活动还没有任何票号分配：返回**空数组 `[]`** 且 `code: 0`，不算错误
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    {
+      "id": 15,
+      "prizeCode": "PZ20261211143025K7M3",
+      "peopleCode": "EMP001",
+      "activityCode": "ACT20261211143025K7M3",
+      "prizeNumber": "12||5||33",
+      "winPrize": true,
+      "winNumber": "33",
+      "winRound": 2,
+      "enable": false,
+      "addTime": "2026-12-21T15:30:25",
+      "updateTime": "2026-12-21T18:00:00",
+      "prizeName": "蓝牙耳机",
+      "prizeNum": 3,
+      "prizeEnable": true
+    }
+  ]
+}
+```
 
 ---
 

@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 奖品员工关联服务（un_prize_people 表，查询侧）。
  * 分工：写侧（票号分配的先清后插）由 PrizeNumberService 编排、直接走 mapper；
- *       本服务承载查询侧——小程序凭登录态 openId 反查自己的参与票号。
+ *       本服务承载查询侧——小程序凭登录态 openId 反查自己的参与票号，管理端按活动查分配/中奖记录。
  */
 @Slf4j
 @Service
@@ -52,5 +52,13 @@ public class UnPrizePeopleService {
     public List<UnPrizePeopleDetail> listHistoryByOpenId(String openId) {
         People people = peopleService.getByOpenId(openId);   // 未绑定抛 IllegalArgumentException
         return listHistoryByPeopleCode(people.getPeopleCode());
+    }
+
+    /**
+     * 按活动编码查票号分配/中奖记录（管理端"人员配置"抽屉用）：分配行与中奖行都返回，
+     * 消费方按 winNumber 是否为 null 区分（只取中奖行把中奖奖项标记到成员列表），查不到返回空列表。
+     */
+    public List<UnPrizePeopleDetail> listByActivity(String activityCode) {
+        return unPrizePeopleMapper.selectByActivity(activityCode);
     }
 }

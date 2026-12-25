@@ -114,4 +114,20 @@
           AND (u.WinNumber IS NOT NULL OR p.Enable = b'0')
         ORDER BY u.UpdateTime DESC
     </select>
+
+    <!-- 按活动查票号分配/中奖记录（管理端"人员配置"抽屉用，映射复用 DetailResultMap）：
+         不过滤行状态——分配行（WinNumber 为 NULL）与中奖行（WinNumber 非空）都返回，
+         消费方按 winNumber 是否为 null 自行区分（前端只取中奖行把中奖奖项标记到成员列表）；
+         中奖行的行级 Enable=false 属正常（中奖行退出后续轮次号码池），恰是要查的记录，故不做 Enable 过滤；
+         同一人每个奖项一行可能多行，按分配先后倒序 -->
+    <select id="selectByActivity" resultMap="DetailResultMap">
+        SELECT
+            u.Id, u.PrizeCode, u.PeopleCode, u.ActivityCode, u.PrizeNumber,
+            u.WinPrize, u.WinNumber, u.WinRound, u.Enable, u.AddTime, u.UpdateTime,
+            p.PrizeName, p.PrizeNum, p.Enable AS PrizeEnable
+        FROM un_prize_people u
+        LEFT JOIN prize p ON p.PrizeCode = u.PrizeCode
+        WHERE u.ActivityCode = #{activityCode}
+        ORDER BY u.Id DESC
+    </select>
 </mapper>

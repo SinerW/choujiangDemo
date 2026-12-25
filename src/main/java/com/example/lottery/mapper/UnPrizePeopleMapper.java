@@ -54,4 +54,11 @@ public interface UnPrizePeopleMapper {
      * 按最近动态倒序（中奖时间/标记未中奖时间），查不到返回空列表。
      */
     List<UnPrizePeopleDetail> selectHistoryByPeopleCode(@Param("peopleCode") String peopleCode);
+
+    /**
+     * 按活动编码查票号分配/中奖记录（管理端"人员配置"抽屉用，联表 prize 带奖品信息）。
+     * 不过滤行状态：分配行（未开奖）与中奖行（WinNumber 非空）都返回，消费方按 winNumber 区分——
+     * 前端只取中奖行按 peopleCode 把中奖奖项标记到成员列表；一人可能多行（每个奖项一行），查不到返回空列表。
+     */
+    List<UnPrizePeopleDetail> selectByActivity(@Param("activityCode") String activityCode);
 }
